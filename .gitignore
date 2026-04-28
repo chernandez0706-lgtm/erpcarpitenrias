@@ -1,0 +1,9 @@
+﻿node_modules/
+dist/
+uploads/
+*.exe
+error_log
+.env
+cgi-bin/
+partials_backup/
+views_backup/

@@ -1,0 +1,480 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params(0, '/', '.metalmaderahome.co');
+    session_start();
+}
+
+require_once __DIR__ . '/../config/database.php';
+
+if (!isset($_SESSION['usuario_id'])) {
+    header('Content-Type: application/json');
+    echo json_encode(['error' => 'No autorizado']);
+    exit;
+}
+
+header('Content-Type: application/json');
+$action = $_GET['op'] ?? 'resumen';
+
+// RESUMEN GENERAL
+if ($action == 'resumen') {
+    try {
+        // Total por cobrar clientes
+        $sqlCxc = "
+            SELECT 
+                COALESCE(SUM(p.valor_total_venta - COALESCE(a.total_abonado, 0)), 0) AS total_por_cobrar,
+                COUNT(CASE WHEN (p.valor_total_venta - COALESCE(a.total_abonado, 0)) > 0 THEN 1 END) AS total_cxc_pendientes
+            FROM proyectos p
+            LEFT JOIN (
+                SELECT proyecto_id, SUM(monto) AS total_abonado
+                FROM proyecto_abonos
+                GROUP BY proyecto_id
+            ) a ON a.proyecto_id = p.id
+        ";
+        $cxcRes = $pdo->query($sqlCxc)->fetch(PDO::FETCH_ASSOC);
+
+        // Total por pagar proveedores
+        // 1. Total tareas terminadas
+        $sqlTerminadas = "
+            SELECT COALESCE(SUM(costo_fabricacion), 0) AS total_terminadas
+            FROM producto_tareas
+            WHERE estado_tarea = 'Terminado'
+        ";
+        $totalTerminadas = (float)$pdo->query($sqlTerminadas)->fetchColumn();
+
+        // 2. Total tareas por terminar
+        $sqlPorTerminar = "
+            SELECT COALESCE(SUM(costo_fabricacion), 0) AS total_por_terminar
+            FROM producto_tareas
+            WHERE estado_tarea IN ('Por Iniciar', 'En Produccion')
+        ";
+        $totalPorTerminar = (float)$pdo->query($sqlPorTerminar)->fetchColumn();
+
+        // 3. Total deudas externas
+        $totalExternas = (float)$pdo->query("SELECT COALESCE(SUM(monto),0) FROM proveedor_deudas_externas")->fetchColumn();
+
+        // 4. Total pagado a proveedores
+        $sqlPagadoProv = "
+            SELECT COALESCE(SUM(monto), 0) AS total_pagado
+            FROM proveedor_pagos
+        ";
+        $totalPagadoProv = (float)$pdo->query($sqlPagadoProv)->fetchColumn();
+
+        // 5. Saldo de deuda liberada (terminadas + externas - pagado), nunca negativo
+        $saldoTerminadas = max($totalTerminadas + $totalExternas - $totalPagadoProv, 0);
+
+        // 6. Total general por pagar
+        $totalCxp = $saldoTerminadas + $totalPorTerminar;
+
+        // 6. Conteo de proveedores con deuda (solo terminados con saldo > 0)
+        $sqlCountCxp = "
+            SELECT COUNT(*) FROM (
+                SELECT pr.id
+                FROM proveedores pr
+                INNER JOIN (
+                    SELECT proveedor_id, SUM(costo_fabricacion) AS total_deuda
+                    FROM producto_tareas
+                    WHERE estado_tarea = 'Terminado'
+                    GROUP BY proveedor_id
+                ) t ON t.proveedor_id = pr.id
+                LEFT JOIN (
+                    SELECT proveedor_id, SUM(monto) AS total_pagado
+                    FROM proveedor_pagos
+                    GROUP BY proveedor_id
+                ) pg ON pg.proveedor_id = pr.id
+                WHERE (COALESCE(t.total_deuda, 0) - COALESCE(pg.total_pagado, 0)) > 0
+            ) AS pending
+        ";
+        $totalCxpPendientes = (int)$pdo->query($sqlCountCxp)->fetchColumn();
+
+        echo json_encode([
+            'total_por_cobrar' => (float)$cxcRes['total_por_cobrar'],
+            'total_cxc_pendientes' => (int)$cxcRes['total_cxc_pendientes'],
+            'total_por_pagar' => (float)$totalCxp,
+            'total_cxp_pendientes' => $totalCxpPendientes,
+            'saldo_tareas_terminadas' => (float)$saldoTerminadas,
+            'saldo_tareas_por_terminar' => (float)$totalPorTerminar
+        ]);
+    } catch (Exception $e) {
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// LISTAR CXC
+if ($action == 'listar_cxc') {
+    try {
+        $sql = "
+            SELECT 
+                p.id,
+                p.codigo_pry,
+                p.estado_global,
+                p.valor_total_venta,
+                COALESCE(c.nombre_empresa, c.nombre_completo) AS cliente,
+                COALESCE(a.total_abonado, 0) AS total_abonado,
+                (p.valor_total_venta - COALESCE(a.total_abonado, 0)) AS saldo_pendiente
+            FROM proyectos p
+            INNER JOIN clientes c ON c.id = p.cliente_id
+            LEFT JOIN (
+                SELECT proyecto_id, SUM(monto) AS total_abonado
+                FROM proyecto_abonos
+                GROUP BY proyecto_id
+            ) a ON a.proyecto_id = p.id
+            ORDER BY p.id DESC
+        ";
+
+        $stmt = $pdo->query($sql);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as &$r) {
+            $total = (float)$r['valor_total_venta'];
+            $abonado = (float)$r['total_abonado'];
+            $r['progreso_pago'] = $total > 0 ? round(($abonado / $total) * 100) : 0;
+        }
+
+        echo json_encode($rows);
+    } catch (Exception $e) {
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// LISTAR CXP
+if ($action == 'listar_cxp') {
+    try {
+        $sql = "
+            SELECT
+                pr.id,
+                pr.nombre,
+                COALESCE(t.deuda_proyectos, 0)                                               AS deuda_proyectos,
+                COALESCE(ext.deuda_externa, 0)                                               AS deuda_externa,
+                (COALESCE(t.deuda_proyectos, 0) + COALESCE(ext.deuda_externa, 0))            AS deuda_total,
+                COALESCE(pg.total_pagado, 0)                                                  AS total_pagado,
+                (COALESCE(t.deuda_proyectos, 0) + COALESCE(ext.deuda_externa, 0)
+                    - COALESCE(pg.total_pagado, 0))                                           AS saldo_pendiente
+            FROM proveedores pr
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(costo_fabricacion) AS deuda_proyectos
+                FROM producto_tareas
+                WHERE estado_tarea = 'Terminado'
+                GROUP BY proveedor_id
+            ) t ON t.proveedor_id = pr.id
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(monto) AS deuda_externa
+                FROM proveedor_deudas_externas
+                GROUP BY proveedor_id
+            ) ext ON ext.proveedor_id = pr.id
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(monto) AS total_pagado
+                FROM proveedor_pagos
+                GROUP BY proveedor_id
+            ) pg ON pg.proveedor_id = pr.id
+            ORDER BY saldo_pendiente DESC, pr.nombre ASC
+        ";
+
+        $stmt = $pdo->query($sql);
+        echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
+    } catch (Exception $e) {
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action == 'listar_tareas_proveedor') {
+    try {
+        $proveedor_id = (int)($_GET['proveedor_id'] ?? 0);
+
+        if ($proveedor_id <= 0) {
+            echo json_encode([
+                'status' => 'error',
+                'message' => 'Proveedor no válido.'
+            ]);
+            exit;
+        }
+
+        $stmt = $pdo->prepare("
+            SELECT
+                pt.id,
+                p.codigo_pry,
+                COALESCE(NULLIF(pt.nombre_tarea, ''), pp.nombre_producto, 'SIN CONCEPTO') AS concepto_tarea,
+                pt.estado_tarea,
+                COALESCE(pt.costo_fabricacion, 0) AS valor
+            FROM producto_tareas pt
+            INNER JOIN proyecto_productos pp ON pp.id = pt.producto_id
+            INNER JOIN proyectos p ON p.id = pp.proyecto_id
+            WHERE pt.proveedor_id = ?
+            ORDER BY p.id DESC, pt.id DESC
+        ");
+        $stmt->execute([$proveedor_id]);
+
+        $tareas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        echo json_encode([
+            'status' => 'success',
+            'tareas' => $tareas
+        ]);
+    } catch (Exception $e) {
+        echo json_encode([
+            'status' => 'error',
+            'message' => $e->getMessage()
+        ]);
+    }
+    exit;
+}
+
+if ($action == 'registrar_deuda_externa' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    try {
+        $proveedor_id = (int)($_POST['proveedor_id'] ?? 0);
+        $concepto     = trim($_POST['concepto'] ?? '');
+        $monto        = (float)($_POST['monto'] ?? 0);
+        $fecha        = $_POST['fecha'] ?? date('Y-m-d');
+
+        if (!$proveedor_id || !$concepto || $monto <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Proveedor, concepto y monto son obligatorios.']);
+            exit;
+        }
+
+        $stmt = $pdo->prepare("
+            INSERT INTO proveedor_deudas_externas (proveedor_id, concepto, monto, fecha, usuario_id)
+            VALUES (?, ?, ?, ?, ?)
+        ");
+        $stmt->execute([$proveedor_id, $concepto, $monto, $fecha, $_SESSION['usuario_id'] ?? null]);
+        echo json_encode(['status' => 'success']);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action == 'registrar_pago_proveedor' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    try {
+        $proveedor_id = $_POST['proveedor_id'] ?? null;
+        $monto = $_POST['monto'] ?? 0;
+        $fecha_pago = $_POST['fecha_pago'] ?? date('Y-m-d');
+        $metodo_pago = trim($_POST['metodo_pago'] ?? '');
+        $referencia = trim($_POST['referencia'] ?? '');
+        $observacion = trim($_POST['observacion'] ?? '');
+        $usuario_id = $_SESSION['usuario_id'] ?? null;
+
+        if (empty($proveedor_id) || $monto <= 0) {
+            echo json_encode([
+                'status' => 'error',
+                'message' => 'Proveedor y monto son obligatorios.'
+            ]);
+            exit;
+        }
+
+        $stmt = $pdo->prepare("
+            INSERT INTO proveedor_pagos (
+                proveedor_id,
+                monto,
+                fecha_pago,
+                metodo_pago,
+                referencia,
+                observacion,
+                usuario_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        $stmt->execute([
+            $proveedor_id,
+            $monto,
+            $fecha_pago,
+            $metodo_pago ?: null,
+            $referencia ?: null,
+            $observacion ?: null,
+            $usuario_id
+        ]);
+
+        echo json_encode([
+            'status' => 'success',
+            'message' => 'Pago registrado correctamente.'
+        ]);
+    } catch (Exception $e) {
+        echo json_encode([
+            'status' => 'error',
+            'message' => $e->getMessage()
+        ]);
+    }
+    exit;
+}
+
+if ($action == 'detalle_proyecto_cxc') {
+    try {
+        $proyecto_id = (int)($_GET['proyecto_id'] ?? 0);
+        if ($proyecto_id <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Proyecto no válido.']);
+            exit;
+        }
+        $stmt = $pdo->prepare("
+            SELECT
+                nombre_producto,
+                observaciones_producto,
+                cantidad,
+                precio_unitario,
+                (cantidad * precio_unitario) AS subtotal
+            FROM proyecto_productos
+            WHERE proyecto_id = ?
+            ORDER BY id ASC
+        ");
+        $stmt->execute([$proyecto_id]);
+        echo json_encode(['status' => 'success', 'productos' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action == 'registrar_ingreso' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    try {
+        $proyecto_id = $_POST['proyecto_id'] ?? null;
+        $monto = (float)($_POST['monto'] ?? 0);
+        $fecha = $_POST['fecha'] ?? date('Y-m-d');
+        $metodo = trim($_POST['metodo'] ?? '');
+
+        if (empty($proyecto_id) || $monto <= 0) {
+            echo json_encode([
+                'status' => 'error',
+                'message' => 'Proyecto y monto son obligatorios.'
+            ]);
+            exit;
+        }
+
+        $stmt = $pdo->prepare("
+            INSERT INTO proyecto_abonos (proyecto_id, monto, fecha, medio_pago)
+            VALUES (?, ?, ?, ?)
+        ");
+        $stmt->execute([
+            $proyecto_id,
+            $monto,
+            $fecha,
+            $metodo ?: null
+        ]);
+
+        echo json_encode([
+            'status' => 'success',
+            'message' => 'Ingreso registrado correctamente.'
+        ]);
+    } catch (Exception $e) {
+        echo json_encode([
+            'status' => 'error',
+            'message' => $e->getMessage()
+        ]);
+    }
+    exit;
+}
+
+if ($action == 'detalle_proveedor') {
+    try {
+        $proveedor_id = $_GET['proveedor_id'] ?? null;
+
+        if (empty($proveedor_id)) {
+            echo json_encode([
+                'status' => 'error',
+                'message' => 'Proveedor no válido.'
+            ]);
+            exit;
+        }
+
+        // Datos del proveedor
+        $stmtProv = $pdo->prepare("
+            SELECT id, nombre
+            FROM proveedores
+            WHERE id = ?
+        ");
+        $stmtProv->execute([$proveedor_id]);
+        $proveedor = $stmtProv->fetch(PDO::FETCH_ASSOC);
+
+        if (!$proveedor) {
+            echo json_encode([
+                'status' => 'error',
+                'message' => 'Proveedor no encontrado.'
+            ]);
+            exit;
+        }
+
+        // Trabajos terminados que generan deuda
+        $stmtTrabajos = $pdo->prepare("
+            SELECT 
+                pt.id,
+                pt.nombre_tarea,
+                pt.costo_fabricacion,
+                pt.fecha_limite,
+                pp.nombre_producto,
+                p.codigo_pry
+            FROM producto_tareas pt
+            INNER JOIN proyecto_productos pp ON pp.id = pt.producto_id
+            INNER JOIN proyectos p ON p.id = pp.proyecto_id
+            WHERE pt.proveedor_id = ?
+              AND pt.estado_tarea = 'Terminado'
+            ORDER BY p.id DESC, pt.id DESC
+        ");
+        $stmtTrabajos->execute([$proveedor_id]);
+        $trabajos = $stmtTrabajos->fetchAll(PDO::FETCH_ASSOC);
+
+        // Historial de pagos
+        $stmtPagos = $pdo->prepare("
+            SELECT 
+                id,
+                monto,
+                fecha_pago,
+                metodo_pago,
+                referencia,
+                observacion,
+                created_at
+            FROM proveedor_pagos
+            WHERE proveedor_id = ?
+            ORDER BY fecha_pago DESC, id DESC
+        ");
+        $stmtPagos->execute([$proveedor_id]);
+        $pagos = $stmtPagos->fetchAll(PDO::FETCH_ASSOC);
+
+        // Deudas externas
+        $stmtExt = $pdo->prepare("
+            SELECT id, concepto, monto, fecha
+            FROM proveedor_deudas_externas
+            WHERE proveedor_id = ?
+            ORDER BY fecha DESC, id DESC
+        ");
+        $stmtExt->execute([$proveedor_id]);
+        $deudas_externas = $stmtExt->fetchAll(PDO::FETCH_ASSOC);
+
+        $deuda_proyectos = 0;
+        foreach ($trabajos as $t) {
+            $deuda_proyectos += (float)$t['costo_fabricacion'];
+        }
+
+        $deuda_externa_total = 0;
+        foreach ($deudas_externas as $de) {
+            $deuda_externa_total += (float)$de['monto'];
+        }
+
+        $total_pagado = 0;
+        foreach ($pagos as $pg) {
+            $total_pagado += (float)$pg['monto'];
+        }
+
+        $deuda_total    = $deuda_proyectos + $deuda_externa_total;
+        $saldo_pendiente = $deuda_total - $total_pagado;
+
+        echo json_encode([
+            'status'            => 'success',
+            'proveedor'         => $proveedor,
+            'deuda_proyectos'   => $deuda_proyectos,
+            'deuda_externa'     => $deuda_externa_total,
+            'deuda_total'       => $deuda_total,
+            'total_pagado'      => $total_pagado,
+            'saldo_pendiente'   => $saldo_pendiente,
+            'trabajos'          => $trabajos,
+            'deudas_externas'   => $deudas_externas,
+            'pagos'             => $pagos
+        ]);
+    } catch (Exception $e) {
+        echo json_encode([
+            'status' => 'error',
+            'message' => $e->getMessage()
+        ]);
+    }
+    exit;
+}
+
+echo json_encode(['error' => 'Operación no válida']);

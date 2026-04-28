@@ -1,0 +1,467 @@
+<?php
+// controllers/ProyectoController.php
+
+// 1. Configuraciones de seguridad para evitar fallos de CORS o Sesin
+ini_set('display_errors', 0);
+error_reporting(0);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params(0, '/', '.metalmaderahome.co'); 
+    session_start();
+}
+require_once __DIR__ . '/../config/database.php';
+
+$app_secret = $_ENV['APP_SECRET'] ?? hash('sha256', ($pass ?? '') . ($db ?? ''));
+
+$action    = isset($_GET['op'])    ? $_GET['op']           : 'listar';
+$token_req = isset($_GET['token']) ? $_GET['token']        : '';
+$id_req    = isset($_GET['id'])    ? intval($_GET['id'])   : 0;
+
+$es_acceso_publico_valido = (
+    $action == 'obtener_comprobante' &&
+    $id_req > 0 &&
+    !empty($token_req) &&
+    hash_equals(hash_hmac('sha256', (string)$id_req, $app_secret), $token_req)
+);
+
+if (!isset($_SESSION['usuario_id']) && !$es_acceso_publico_valido) {
+    header('Content-Type: application/json');
+    echo json_encode(['error' => 'No autorizado']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['usuario_id'])) {
+    $csrf_recibido = $_POST['csrf_token'] ?? '';
+    if (empty($csrf_recibido) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrf_recibido)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Token CSRF inválido']);
+        exit;
+    }
+}
+
+header('Content-Type: application/json');
+
+// ---------------------------------------------------------
+// ELIMINAR PROYECTO
+// ---------------------------------------------------------
+if ($action == 'eliminar' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    $id = intval($_POST['proyecto_id'] ?? 0);
+    if ($id <= 0) {
+        echo json_encode(['status' => 'error', 'message' => 'Proyecto no válido.']);
+        exit;
+    }
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare("DELETE pt FROM producto_tareas pt INNER JOIN proyecto_productos pp ON pt.producto_id = pp.id WHERE pp.proyecto_id = ?")->execute([$id]);
+        $pdo->prepare("DELETE FROM proyecto_productos WHERE proyecto_id = ?")->execute([$id]);
+        $pdo->prepare("DELETE FROM proyecto_abonos WHERE proyecto_id = ?")->execute([$id]);
+        $pdo->prepare("DELETE FROM proyectos WHERE id = ?")->execute([$id]);
+        $pdo->commit();
+        echo json_encode(['status' => 'success']);
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// ---------------------------------------------------------
+// A. CARGAR DATOS PARA EL FORMULARIO
+// ---------------------------------------------------------
+if ($action == 'datos_formulario') {
+    try {
+        // Traer Clientes
+        $stmtC = $pdo->query("SELECT id, nombre_completo, nombre_empresa FROM clientes ORDER BY nombre_completo ASC");
+        $clientes = $stmtC->fetchAll(PDO::FETCH_ASSOC);
+
+        // Traer Catálogo
+        $stmtA = $pdo->query("SELECT id, nombre, precio_sugerido, costo, stock_actual, maneja_inventario FROM articulos_catalogo ORDER BY nombre ASC");
+        $articulos = $stmtA->fetchAll(PDO::FETCH_ASSOC);
+
+        echo json_encode(['clientes' => $clientes, 'articulos' => $articulos]);
+    } catch (Exception $e) {
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// ---------------------------------------------------------
+// B. CREAR CLIENTE R09PIDO (Desde el popup)
+// ---------------------------------------------------------
+if ($action == 'guardar_cliente_rapido' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    try {
+        $nombre = trim($_POST['nombre']);
+        $doc = trim($_POST['documento']);
+        $ciudad = trim($_POST['ciudad']);
+
+        // Insertar. (Tipo doc por defecto "CC")
+        $stmt = $pdo->prepare("INSERT INTO clientes (tipo_documento, numero_documento, nombre_completo, ciudad) VALUES ('CC', ?, ?, ?)");
+        $stmt->execute([$doc, $nombre, $ciudad]);
+        $id = $pdo->lastInsertId();
+
+        echo json_encode(['status' => 'success', 'id' => $id, 'nombre' => $nombre]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => 'Error: El documento ya existe o faltan datos.']);
+    }
+    exit;
+}
+
+// 1. LISTAR PROYECTOS (Para la pantalla principal)
+if ($action == 'listar') {
+    try {
+        $sql = "SELECT p.*, c.nombre_completo as nombre_cliente, c.nombre_empresa,
+                (SELECT SUM(monto) FROM proyecto_abonos WHERE proyecto_id = p.id) as total_abonado
+                FROM proyectos p JOIN clientes c ON p.cliente_id = c.id ORDER BY p.id DESC";
+        $stmt = $pdo->query($sql);
+        $proyectos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        
+        foreach ($proyectos as &$p) {
+            $p['saldo_pendiente'] = $p['valor_total_venta'] - ($p['total_abonado'] ?? 0);
+            
+            // Calcular progreso (%)
+            $stmtT = $pdo->prepare("SELECT COUNT(*) as total, SUM(CASE WHEN estado_tarea = 'Terminado' THEN 1 ELSE 0 END) as completadas FROM producto_tareas pt JOIN proyecto_productos pp ON pt.producto_id = pp.id WHERE pp.proyecto_id = ?");
+            $stmtT->execute([$p['id']]);
+            $tareas = $stmtT->fetch();
+            $p['progreso'] = ($tareas['total'] > 0) ? round(($tareas['completadas'] / $tareas['total']) * 100) : 0;
+        }
+        echo json_encode($proyectos);
+    } catch (Exception $e) { echo json_encode(['error' => $e->getMessage()]); }
+    exit;
+}
+
+// 3. OBTENER DETALLE COMPLETO (Para Editar y para el Slide-over)
+if ($action == 'obtener_detalle') {
+    $id = $_GET['id'];
+    try {
+        // Traer Proyecto
+        $stmt = $pdo->prepare("SELECT p.*, c.nombre_completo, c.nombre_empresa FROM proyectos p JOIN clientes c ON p.cliente_id = c.id WHERE p.id = ?");
+        $stmt->execute([$id]);
+        $proyecto = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        // Traer Abonos
+        $stmtAbonos = $pdo->prepare("SELECT * FROM proyecto_abonos WHERE proyecto_id = ?");
+        $stmtAbonos->execute([$id]);
+        $proyecto['abonos'] = $stmtAbonos->fetchAll(PDO::FETCH_ASSOC);
+
+        // Traer Productos
+        $stmtD = $pdo->prepare("SELECT * FROM proyecto_productos WHERE proyecto_id = ?");
+        $stmtD->execute([$id]);
+        $proyecto['detalles'] = $stmtD->fetchAll(PDO::FETCH_ASSOC);
+
+        // Traer Tareas por Producto (Con nombre de proveedor)
+        foreach ($proyecto['detalles'] as &$detalle) {
+            $detalle['imagenes'] = !empty($detalle['imagenes']) ? json_decode($detalle['imagenes'], true) : [];
+            
+            $stmtT = $pdo->prepare("SELECT t.*, pr.nombre as nombre_proveedor FROM producto_tareas t JOIN proveedores pr ON t.proveedor_id = pr.id WHERE t.producto_id = ?");
+            $stmtT->execute([$detalle['id']]);
+            $detalle['tareas'] = $stmtT->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        $proyecto['public_token'] = hash_hmac('sha256', (string)$id, $app_secret);
+        echo json_encode($proyecto);
+    } catch (Exception $e) { echo json_encode(['error' => $e->getMessage()]); }
+    exit;
+}
+
+
+// ---------------------------------------------------------
+// D. DATOS DEL COMPROBANTE DE PAGO (JSON)
+// ---------------------------------------------------------
+if ($action == 'obtener_comprobante') {
+    $id = intval($_GET['id'] ?? 0);
+
+    try {
+        if ($id <= 0) {
+            throw new Exception('Proyecto no válido');
+        }
+
+        $stmt = $pdo->prepare("
+            SELECT 
+                p.id,
+                p.codigo_pry,
+                p.fecha_entrega_prometida,
+                p.valor_total_venta,
+                p.created_at,
+                c.id AS cliente_id,
+                c.nombre_completo,
+                c.nombre_empresa,
+                c.numero_documento,
+                c.tipo_documento,
+                c.telefono,
+                c.email,
+                c.ciudad,
+                c.direccion
+            FROM proyectos p
+            INNER JOIN clientes c ON c.id = p.cliente_id
+            WHERE p.id = ?
+        ");
+        $stmt->execute([$id]);
+        $proyecto = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$proyecto) {
+            throw new Exception('Proyecto no encontrado');
+        }
+
+        $stmtProd = $pdo->prepare("
+            SELECT
+                id,
+                nombre_producto,
+                observaciones_producto,
+                cantidad,
+                precio_unitario,
+                imagenes
+            FROM proyecto_productos
+            WHERE proyecto_id = ?
+            ORDER BY id ASC
+        ");
+        $stmtProd->execute([$id]);
+        $productos = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmtAbonos = $pdo->prepare("
+            SELECT id, fecha, medio_pago, monto
+            FROM proyecto_abonos
+            WHERE proyecto_id = ?
+            ORDER BY fecha ASC, id ASC
+        ");
+        $stmtAbonos->execute([$id]);
+        $abonos = $stmtAbonos->fetchAll(PDO::FETCH_ASSOC);
+
+        $totalAbonado = 0;
+        foreach ($abonos as &$abono) {
+            $abono['monto'] = (float)($abono['monto'] ?? 0);
+            $totalAbonado += $abono['monto'];
+        }
+        unset($abono);
+
+        $totalProyecto = (float)($proyecto['valor_total_venta'] ?? 0);
+        $saldoPendiente = $totalProyecto - $totalAbonado;
+
+        foreach ($productos as &$producto) {
+            $producto['cantidad'] = (float)($producto['cantidad'] ?? 0);
+            $producto['precio_unitario'] = (float)($producto['precio_unitario'] ?? 0);
+            $producto['subtotal'] = $producto['cantidad'] * $producto['precio_unitario'];
+            $producto['imagenes'] = !empty($producto['imagenes']) ? json_decode($producto['imagenes'], true) : [];
+        }
+        unset($producto);
+
+        $empresa = [
+            'nombre' => 'MetalMadera Home',
+            'nit' => '123456789-0',
+            'direccion' => 'Calle 56#30-110 Conucos',
+            'telefono' => '3194676909',
+            'email' => 'metalmaderahome@gmail.com',
+            'logo' => 'image/logo.jpeg'
+        ];
+
+        echo json_encode([
+            'status' => 'success',
+            'empresa' => $empresa,
+            'proyecto' => $proyecto,
+            'productos' => $productos,
+            'abonos' => $abonos,
+            'resumen' => [
+                'total_proyecto' => $totalProyecto,
+                'total_abonado' => $totalAbonado,
+                'saldo_pendiente' => $saldoPendiente,
+                'fecha_comprobante' => date('Y-m-d')
+            ]
+        ]);
+    } catch (Exception $e) {
+        echo json_encode([
+            'status' => 'error',
+            'message' => $e->getMessage()
+        ]);
+    }
+    exit;
+}
+
+// ---------------------------------------------------------
+// C. GUARDAR VENTA COMPLETA (Proyecto, Productos, Tareas, Abonos)
+// ---------------------------------------------------------
+if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    try {
+        $data = json_decode($_POST['data'], true);
+        
+        // Empezamos la transaccin: Si algo falla, no se guarda nada
+        $pdo->beginTransaction();
+
+        $proyecto_id = $data['id'] ?? null;
+
+        $total_productos    = count($data['detalles']);
+$productos_terminados = 0;
+$hay_en_produccion    = false;
+$hay_alguna_tarea     = false;
+
+foreach ($data['detalles'] as $d) {
+    $tareas_validas = [];
+    foreach ($d['tareas'] ?? [] as $t) {
+        if (!empty($t['proveedor_id'])) $tareas_validas[] = $t;
+    }
+
+    if (empty($tareas_validas)) continue;
+
+    $hay_alguna_tarea  = true;
+    $todas_terminadas  = true;
+
+    foreach ($tareas_validas as $t) {
+        $estado = trim($t['estado'] ?? '');
+        if ($estado !== 'Terminado')    $todas_terminadas = false;
+        if ($estado === 'En Produccion') $hay_en_produccion = true;
+    }
+
+    if ($todas_terminadas) $productos_terminados++;
+}
+
+$estado_g = 'POR INICIAR';
+
+if ($hay_alguna_tarea) {
+    if ($productos_terminados === $total_productos) {
+        $estado_g = 'TERMINADO';
+    } elseif ($hay_en_produccion || $productos_terminados > 0) {
+        $estado_g = 'EN PRODUCCION';
+    }
+}
+
+       // 2. Guardar Proyecto (Maestro)
+       
+        if ($proyecto_id) {
+    // Actualizar proyecto maestro
+    $stmt = $pdo->prepare("
+        UPDATE proyectos 
+        SET cliente_id = ?, valor_total_venta = ?, estado_global = ?, fecha_entrega_prometida = ?
+        WHERE id = ?
+    ");
+    $stmt->execute([
+        $data['cliente_id'],
+        $data['valor_total_venta'],
+        $estado_g,
+        $data['fecha_entrega'],
+        $proyecto_id
+    ]);
+
+    // Borrar primero tareas hijas
+    $stmtDeleteTareas = $pdo->prepare("
+        DELETE pt
+        FROM producto_tareas pt
+        INNER JOIN proyecto_productos pp ON pt.producto_id = pp.id
+        WHERE pp.proyecto_id = ?
+    ");
+    $stmtDeleteTareas->execute([$proyecto_id]);
+
+    // Luego productos y abonos
+    $pdo->prepare("DELETE FROM proyecto_productos WHERE proyecto_id = ?")->execute([$proyecto_id]);
+    $pdo->prepare("DELETE FROM proyecto_abonos WHERE proyecto_id = ?")->execute([$proyecto_id]);
+} else {
+    // Crear nuevo
+    $stmt = $pdo->prepare("
+        INSERT INTO proyectos (cliente_id, valor_total_venta, estado_global, fecha_entrega_prometida) 
+        VALUES (?, ?, ?, ?)
+    ");
+    $stmt->execute([
+        $data['cliente_id'],
+        $data['valor_total_venta'],
+        $estado_g,
+        $data['fecha_entrega']
+    ]);
+    $proyecto_id = $pdo->lastInsertId();
+
+    $codigo = 'PRY-' . (1000 + $proyecto_id);
+    $pdo->prepare("UPDATE proyectos SET codigo_pry = ? WHERE id = ?")->execute([$codigo, $proyecto_id]);
+}
+
+        // 3. Guardar Productos y sus Tareas
+        foreach ($data['detalles'] as $prod) {
+            $art_id = !empty($prod['articulo_id']) ? $prod['articulo_id'] : null;
+            $sub = $prod['cantidad'] * $prod['precio'];
+            
+            $stmtProd = $pdo->prepare("
+    INSERT INTO proyecto_productos 
+    (proyecto_id, articulo_id, nombre_producto, observaciones_producto, cantidad, precio_unitario, costo_unitario, fecha_entrega, imagenes) 
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+");
+
+$img_json = !empty($prod['imagenes']) && is_array($prod['imagenes']) ? json_encode($prod['imagenes']) : null;
+
+$stmtProd->execute([
+    $proyecto_id,
+    $art_id,
+    $prod['nombre'],
+    $prod['observaciones'] ?? null,
+    $prod['cantidad'],
+    $prod['precio'],
+    $prod['costo'] ?? 0,
+    $data['fecha_entrega'],
+    $img_json
+]);
+            $producto_bd_id = $pdo->lastInsertId();
+
+            foreach ($prod['tareas'] as $t) {
+                // Si el proveedor viene vaco (no seleccion), lo saltamos
+                if (empty($t['proveedor_id'])) continue; 
+
+                $stmtT = $pdo->prepare("INSERT INTO producto_tareas (producto_id, proveedor_id, nombre_tarea, costo_fabricacion, fecha_limite, estado_tarea) VALUES (?, ?, ?, ?, ?, ?)");
+                $stmtT->execute([$producto_bd_id, $t['proveedor_id'], $t['nombre'], $t['costo'], $t['fecha'], $t['estado']]);
+            }
+        }
+
+        // 4. Guardar Abonos
+        if (!empty($data['abonos'])) {
+            $stmtA = $pdo->prepare("INSERT INTO proyecto_abonos (proyecto_id, monto, fecha, medio_pago) VALUES (?, ?, ?, ?)");
+            foreach ($data['abonos'] as $abono) {
+                if ($abono['monto'] > 0) { // Solo si hay plata
+                    $stmtA->execute([$proyecto_id, $abono['monto'], $abono['fecha'], $abono['metodo']]);
+                }
+            }
+        }
+
+        $pdo->commit(); // Confirmar guardado
+        
+        $public_token = hash_hmac('sha256', (string)$proyecto_id, $app_secret);
+        echo json_encode(['status' => 'success', 'proyecto_id' => $proyecto_id, 'public_token' => $public_token]);
+    } catch (Exception $e) {
+        $pdo->rollBack(); // Deshacer cambios si hay error
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+    exit;
+}
+
+// ---------------------------------------------------------
+// D. SUBIR IMÁGENES TEMPORALES
+// ---------------------------------------------------------
+if ($action == 'subir_imagenes_temp' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    try {
+        $urls = [];
+        $dir = __DIR__ . '/../uploads/proyectos/';
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+
+        $extensiones_permitidas = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+        $mimes_permitidos       = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+        if (!empty($_FILES['imagenes'])) {
+            $total = count($_FILES['imagenes']['name']);
+            for ($i = 0; $i < $total; $i++) {
+                if ($_FILES['imagenes']['error'][$i] !== UPLOAD_ERR_OK) continue;
+
+                $ext = strtolower(pathinfo($_FILES['imagenes']['name'][$i], PATHINFO_EXTENSION));
+                if (!in_array($ext, $extensiones_permitidas)) continue;
+
+                $imageInfo = @getimagesize($_FILES['imagenes']['tmp_name'][$i]);
+                if ($imageInfo === false) continue;
+                if (!in_array($imageInfo['mime'], $mimes_permitidos)) continue;
+
+                $filename = bin2hex(random_bytes(16)) . '.' . $ext;
+                $target   = $dir . $filename;
+                if (move_uploaded_file($_FILES['imagenes']['tmp_name'][$i], $target)) {
+                    $urls[] = 'uploads/proyectos/' . $filename;
+                }
+            }
+        }
+        echo json_encode(['status' => 'success', 'urls' => $urls]);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => 'Error al subir imágenes.']);
+    }
+    exit;
+}
+
+?>
