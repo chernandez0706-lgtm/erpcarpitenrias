@@ -2,6 +2,7 @@
 // controllers/ProveedorController.php
 if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/authz.php';
 
 if (!isset($_SESSION['usuario_id'])) { header('Location: ../index.php'); exit; }
 
@@ -64,6 +65,7 @@ if ($action == 'sugerencias') {
 
 // 4. GUARDAR O ACTUALIZAR PROVEEDOR
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && ($action == 'guardar' || $action == 'actualizar')) {
+    if (is_sales_role()) { deny_json(); }
     if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) { http_response_code(403); die(json_encode(['status'=>'error','message'=>'Invalid CSRF token'])); }
 
     $id = $_POST['id'] ?? null; // Solo para actualización

@@ -10,6 +10,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/authz.php';
 
 $app_secret = $_ENV['APP_SECRET'] ?? hash('sha256', ($pass ?? '') . ($db ?? ''));
 
@@ -40,11 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['usuario_id'])) {
 }
 
 header('Content-Type: application/json');
+$canViewFinancials = can_view_financials();
 
 // ---------------------------------------------------------
 // ELIMINAR PROYECTO
 // ---------------------------------------------------------
 if ($action == 'eliminar' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    if (is_sales_role()) { deny_json(); }
+
     $id = intval($_POST['proyecto_id'] ?? 0);
     if ($id <= 0) {
         echo json_encode(['status' => 'error', 'message' => 'Proyecto no válido.']);
@@ -75,7 +79,10 @@ if ($action == 'datos_formulario') {
         $clientes = $stmtC->fetchAll(PDO::FETCH_ASSOC);
 
         // Traer Catálogo
-        $stmtA = $pdo->query("SELECT id, nombre, precio_sugerido, costo, stock_actual, maneja_inventario FROM articulos_catalogo ORDER BY nombre ASC");
+        $sqlArticulos = $canViewFinancials
+            ? "SELECT id, nombre, precio_sugerido, costo, stock_actual, maneja_inventario FROM articulos_catalogo ORDER BY nombre ASC"
+            : "SELECT id, nombre, precio_sugerido, 0 AS costo, stock_actual, maneja_inventario FROM articulos_catalogo ORDER BY nombre ASC";
+        $stmtA = $pdo->query($sqlArticulos);
         $articulos = $stmtA->fetchAll(PDO::FETCH_ASSOC);
 
         echo json_encode(['clientes' => $clientes, 'articulos' => $articulos]);
@@ -151,10 +158,19 @@ if ($action == 'obtener_detalle') {
         // Traer Tareas por Producto (Con nombre de proveedor)
         foreach ($proyecto['detalles'] as &$detalle) {
             $detalle['imagenes'] = !empty($detalle['imagenes']) ? json_decode($detalle['imagenes'], true) : [];
+            if (!$canViewFinancials) {
+                $detalle['costo_unitario'] = 0;
+            }
             
             $stmtT = $pdo->prepare("SELECT t.*, pr.nombre as nombre_proveedor FROM producto_tareas t JOIN proveedores pr ON t.proveedor_id = pr.id WHERE t.producto_id = ?");
             $stmtT->execute([$detalle['id']]);
             $detalle['tareas'] = $stmtT->fetchAll(PDO::FETCH_ASSOC);
+            if (!$canViewFinancials) {
+                foreach ($detalle['tareas'] as &$tarea) {
+                    $tarea['costo_fabricacion'] = 0;
+                }
+                unset($tarea);
+            }
         }
 
         $proyecto['public_token'] = hash_hmac('sha256', (string)$id, $app_secret);
@@ -286,41 +302,64 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
         $pdo->beginTransaction();
 
         $proyecto_id = $data['id'] ?? null;
+        $costosProductosExistentes = [];
+        $costosTareasExistentes = [];
 
-        $total_productos    = count($data['detalles']);
-$productos_terminados = 0;
-$hay_en_produccion    = false;
-$hay_alguna_tarea     = false;
+        if (!$canViewFinancials && $proyecto_id) {
+            $stmtCostosProd = $pdo->prepare("SELECT id, nombre_producto, cantidad, precio_unitario, costo_unitario FROM proyecto_productos WHERE proyecto_id = ?");
+            $stmtCostosProd->execute([$proyecto_id]);
+            foreach ($stmtCostosProd->fetchAll(PDO::FETCH_ASSOC) as $prodExistente) {
+                $productoKey = strtolower(trim($prodExistente['nombre_producto'])) . '|' . (float)$prodExistente['cantidad'] . '|' . (float)$prodExistente['precio_unitario'];
+                $costosProductosExistentes[$productoKey] = (float)$prodExistente['costo_unitario'];
 
-foreach ($data['detalles'] as $d) {
-    $tareas_validas = [];
-    foreach ($d['tareas'] ?? [] as $t) {
-        if (!empty($t['proveedor_id'])) $tareas_validas[] = $t;
-    }
+                $stmtCostosTareas = $pdo->prepare("SELECT proveedor_id, nombre_tarea, fecha_limite, estado_tarea, costo_fabricacion FROM producto_tareas WHERE producto_id = ?");
+                $stmtCostosTareas->execute([$prodExistente['id']]);
+                foreach ($stmtCostosTareas->fetchAll(PDO::FETCH_ASSOC) as $tareaExistente) {
+                    $tareaKey = $productoKey . '|' . (int)$tareaExistente['proveedor_id'] . '|' . strtolower(trim($tareaExistente['nombre_tarea'])) . '|' . $tareaExistente['fecha_limite'] . '|' . $tareaExistente['estado_tarea'];
+                    $costosTareasExistentes[$tareaKey] = (float)$tareaExistente['costo_fabricacion'];
+                }
+            }
+        }
 
-    if (empty($tareas_validas)) continue;
+        $total_productos = count($data['detalles']);
+        $productos_terminados = 0;
+        $hay_en_produccion = false;
 
-    $hay_alguna_tarea  = true;
-    $todas_terminadas  = true;
+        foreach ($data['detalles'] as $d) {
+            // Un artículo de catálogo no requiere fabricación: cuenta como terminado por defecto.
+            if (!empty($d['articulo_id'])) {
+                $productos_terminados++;
+                continue;
+            }
 
-    foreach ($tareas_validas as $t) {
-        $estado = trim($t['estado'] ?? '');
-        if ($estado !== 'Terminado')    $todas_terminadas = false;
-        if ($estado === 'En Produccion') $hay_en_produccion = true;
-    }
+            // Los productos a medida siguen dependiendo del estado de sus tareas válidas.
+            $tareas_validas = [];
+            foreach ($d['tareas'] ?? [] as $t) {
+                if (!empty($t['proveedor_id'])) $tareas_validas[] = $t;
+            }
 
-    if ($todas_terminadas) $productos_terminados++;
-}
+            if (empty($tareas_validas)) continue;
 
-$estado_g = 'POR INICIAR';
+            $todas_terminadas = true;
 
-if ($hay_alguna_tarea) {
-    if ($productos_terminados === $total_productos) {
-        $estado_g = 'TERMINADO';
-    } elseif ($hay_en_produccion || $productos_terminados > 0) {
-        $estado_g = 'EN PRODUCCION';
-    }
-}
+            foreach ($tareas_validas as $t) {
+                $estado = trim($t['estado'] ?? '');
+                if ($estado !== 'Terminado') $todas_terminadas = false;
+                if ($estado === 'En Produccion') $hay_en_produccion = true;
+            }
+
+            if ($todas_terminadas) $productos_terminados++;
+        }
+
+        $estado_g = 'POR INICIAR';
+
+        if ($total_productos > 0) {
+            if ($productos_terminados === $total_productos) {
+                $estado_g = 'TERMINADO';
+            } elseif ($hay_en_produccion || $productos_terminados > 0) {
+                $estado_g = 'EN PRODUCCION';
+            }
+        }
 
        // 2. Guardar Proyecto (Maestro)
        
@@ -373,6 +412,17 @@ if ($hay_alguna_tarea) {
         foreach ($data['detalles'] as $prod) {
             $art_id = !empty($prod['articulo_id']) ? $prod['articulo_id'] : null;
             $sub = $prod['cantidad'] * $prod['precio'];
+            $costoUnitario = $prod['costo'] ?? 0;
+
+            if (!$canViewFinancials) {
+                $productoKey = strtolower(trim($prod['nombre'] ?? '')) . '|' . (float)$prod['cantidad'] . '|' . (float)$prod['precio'];
+                $costoUnitario = $costosProductosExistentes[$productoKey] ?? 0;
+                if ($art_id) {
+                    $stmtCosto = $pdo->prepare("SELECT costo FROM articulos_catalogo WHERE id = ?");
+                    $stmtCosto->execute([$art_id]);
+                    $costoUnitario = (float)($stmtCosto->fetchColumn() ?: 0);
+                }
+            }
             
             $stmtProd = $pdo->prepare("
     INSERT INTO proyecto_productos 
@@ -389,7 +439,7 @@ $stmtProd->execute([
     $prod['observaciones'] ?? null,
     $prod['cantidad'],
     $prod['precio'],
-    $prod['costo'] ?? 0,
+    $costoUnitario,
     $data['fecha_entrega'],
     $img_json
 ]);
@@ -399,8 +449,14 @@ $stmtProd->execute([
                 // Si el proveedor viene vaco (no seleccion), lo saltamos
                 if (empty($t['proveedor_id'])) continue; 
 
+                if ($canViewFinancials) {
+                    $costoTarea = $t['costo'] ?? 0;
+                } else {
+                    $tareaKey = $productoKey . '|' . (int)$t['proveedor_id'] . '|' . strtolower(trim($t['nombre'] ?? '')) . '|' . ($t['fecha'] ?? '') . '|' . ($t['estado'] ?? '');
+                    $costoTarea = $costosTareasExistentes[$tareaKey] ?? 0;
+                }
                 $stmtT = $pdo->prepare("INSERT INTO producto_tareas (producto_id, proveedor_id, nombre_tarea, costo_fabricacion, fecha_limite, estado_tarea) VALUES (?, ?, ?, ?, ?, ?)");
-                $stmtT->execute([$producto_bd_id, $t['proveedor_id'], $t['nombre'], $t['costo'], $t['fecha'], $t['estado']]);
+                $stmtT->execute([$producto_bd_id, $t['proveedor_id'], $t['nombre'], $costoTarea, $t['fecha'], $t['estado']]);
             }
         }
 

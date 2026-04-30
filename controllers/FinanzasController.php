@@ -5,11 +5,16 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/authz.php';
 
 if (!isset($_SESSION['usuario_id'])) {
     header('Content-Type: application/json');
     echo json_encode(['error' => 'No autorizado']);
     exit;
+}
+
+if (is_sales_role()) {
+    deny_json();
 }
 
 header('Content-Type: application/json');
@@ -49,29 +54,28 @@ if ($action == 'resumen') {
         ";
         $totalPorTerminar = (float)$pdo->query($sqlPorTerminar)->fetchColumn();
 
-        // 3. Total deudas externas
-        $totalExternas = (float)$pdo->query("SELECT COALESCE(SUM(monto),0) FROM proveedor_deudas_externas")->fetchColumn();
-
-        // 4. Total pagado a proveedores
+        // 3. Total pagado a proveedores
         $sqlPagadoProv = "
             SELECT COALESCE(SUM(monto), 0) AS total_pagado
             FROM proveedor_pagos
         ";
         $totalPagadoProv = (float)$pdo->query($sqlPagadoProv)->fetchColumn();
 
-        // 5. Saldo de deuda liberada (terminadas + externas - pagado), nunca negativo
-        $saldoTerminadas = max($totalTerminadas + $totalExternas - $totalPagadoProv, 0);
+        // 4. Saldo exigible: tareas terminadas menos abonos/pagos, nunca negativo.
+        $saldoTerminadas = max($totalTerminadas - $totalPagadoProv, 0);
 
-        // 6. Total general por pagar
-        $totalCxp = $saldoTerminadas + $totalPorTerminar;
+        // 5. Total general por pagar: solo deuda exigible, no tareas por terminar.
+        $totalCxp = $saldoTerminadas;
 
-        // 6. Conteo de proveedores con deuda (solo terminados con saldo > 0)
+        // 6. Conteo de proveedores con deuda exigible.
         $sqlCountCxp = "
             SELECT COUNT(*) FROM (
-                SELECT pr.id
+                SELECT
+                    pr.id,
+                    GREATEST(COALESCE(t.total_terminadas, 0) - COALESCE(pg.total_pagado, 0), 0) AS saldo_total
                 FROM proveedores pr
-                INNER JOIN (
-                    SELECT proveedor_id, SUM(costo_fabricacion) AS total_deuda
+                LEFT JOIN (
+                    SELECT proveedor_id, SUM(costo_fabricacion) AS total_terminadas
                     FROM producto_tareas
                     WHERE estado_tarea = 'Terminado'
                     GROUP BY proveedor_id
@@ -81,8 +85,8 @@ if ($action == 'resumen') {
                     FROM proveedor_pagos
                     GROUP BY proveedor_id
                 ) pg ON pg.proveedor_id = pr.id
-                WHERE (COALESCE(t.total_deuda, 0) - COALESCE(pg.total_pagado, 0)) > 0
             ) AS pending
+            WHERE saldo_total > 0
         ";
         $totalCxpPendientes = (int)$pdo->query($sqlCountCxp)->fetchColumn();
 
@@ -145,19 +149,37 @@ if ($action == 'listar_cxp') {
             SELECT
                 pr.id,
                 pr.nombre,
-                COALESCE(t.deuda_proyectos, 0)                                               AS deuda_proyectos,
+                COALESCE(t.deuda_terminadas, 0)                                               AS deuda_proyectos,
+                COALESCE(t.deuda_terminadas, 0)                                               AS deuda_terminadas,
+                COALESCE(pt.deuda_por_terminar, 0)                                           AS deuda_por_terminar,
                 COALESCE(ext.deuda_externa, 0)                                               AS deuda_externa,
-                (COALESCE(t.deuda_proyectos, 0) + COALESCE(ext.deuda_externa, 0))            AS deuda_total,
+                COALESCE(t.deuda_terminadas, 0)                                               AS deuda_liberada,
                 COALESCE(pg.total_pagado, 0)                                                  AS total_pagado,
-                (COALESCE(t.deuda_proyectos, 0) + COALESCE(ext.deuda_externa, 0)
-                    - COALESCE(pg.total_pagado, 0))                                           AS saldo_pendiente
+                GREATEST(
+                    COALESCE(t.deuda_terminadas, 0) - COALESCE(pg.total_pagado, 0),
+                    0
+                )                                                                              AS saldo_terminadas,
+                GREATEST(
+                    COALESCE(t.deuda_terminadas, 0) - COALESCE(pg.total_pagado, 0),
+                    0
+                )                                                                              AS deuda_total,
+                GREATEST(
+                    COALESCE(t.deuda_terminadas, 0) - COALESCE(pg.total_pagado, 0),
+                    0
+                )                                                                              AS saldo_pendiente
             FROM proveedores pr
             LEFT JOIN (
-                SELECT proveedor_id, SUM(costo_fabricacion) AS deuda_proyectos
+                SELECT proveedor_id, SUM(costo_fabricacion) AS deuda_terminadas
                 FROM producto_tareas
                 WHERE estado_tarea = 'Terminado'
                 GROUP BY proveedor_id
             ) t ON t.proveedor_id = pr.id
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(costo_fabricacion) AS deuda_por_terminar
+                FROM producto_tareas
+                WHERE estado_tarea IN ('Por Iniciar', 'En Produccion')
+                GROUP BY proveedor_id
+            ) pt ON pt.proveedor_id = pr.id
             LEFT JOIN (
                 SELECT proveedor_id, SUM(monto) AS deuda_externa
                 FROM proveedor_deudas_externas
@@ -168,7 +190,7 @@ if ($action == 'listar_cxp') {
                 FROM proveedor_pagos
                 GROUP BY proveedor_id
             ) pg ON pg.proveedor_id = pr.id
-            ORDER BY saldo_pendiente DESC, pr.nombre ASC
+            ORDER BY saldo_pendiente DESC, deuda_por_terminar DESC, pr.nombre ASC
         ";
 
         $stmt = $pdo->query($sql);
@@ -194,6 +216,7 @@ if ($action == 'listar_tareas_proveedor') {
         $stmt = $pdo->prepare("
             SELECT
                 pt.id,
+                p.id AS proyecto_id,
                 p.codigo_pry,
                 COALESCE(NULLIF(pt.nombre_tarea, ''), pp.nombre_producto, 'SIN CONCEPTO') AS concepto_tarea,
                 pt.estado_tarea,
@@ -453,7 +476,7 @@ if ($action == 'detalle_proveedor') {
             $total_pagado += (float)$pg['monto'];
         }
 
-        $deuda_total    = $deuda_proyectos + $deuda_externa_total;
+        $deuda_total = $deuda_proyectos;
         $saldo_pendiente = $deuda_total - $total_pagado;
 
         echo json_encode([

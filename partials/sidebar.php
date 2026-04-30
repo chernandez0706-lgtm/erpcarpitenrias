@@ -1,8 +1,10 @@
 <!-- views/partials/sidebar.php -->
 <?php
 // Lógica para saber qué menú activar
+require_once __DIR__ . '/../helpers/authz.php';
 $p = $page ?? 'dashboard';
 $isParam = in_array($p, ['clientes', 'proveedores', 'usuarios', 'articulos']);
+$showRestrictedSections = !is_sales_role();
 ?>
 
 
@@ -94,13 +96,16 @@ $isParam = in_array($p, ['clientes', 'proveedores', 'usuarios', 'articulos']);
         </a>
 
         <!-- Finanzas -->
+        <?php if ($showRestrictedSections): ?>
         <a href="index.php?action=finanzas"
             class="flex items-center space-x-3 px-4 py-3 rounded-lg transition <?php echo $p == 'finanzas' ? 'bg-gray-900 text-white border-l-4 border-white' : 'text-gray-400 hover:bg-gray-900 hover:text-white'; ?>">
             <i class="fa-solid fa-wallet w-5"></i>
             <span class="font-medium hide-on-collapse">Finanzas</span>
         </a>
+        <?php endif; ?>
 
         <!-- PARAMETRIZACIÓN -->
+        <?php if ($showRestrictedSections): ?>
         <div class="pt-4 pb-2">
             <p class="px-4 text-[10px] hide-on-collapse font-semibold text-gray-500 uppercase tracking-wider mb-2">
                 Configuración</p>
@@ -128,6 +133,7 @@ $isParam = in_array($p, ['clientes', 'proveedores', 'usuarios', 'articulos']);
                     class="block py-2 px-2 rounded text-sm transition <?php echo $p == 'usuarios' ? 'text-white font-bold' : 'text-gray-500 hover:text-gray-300'; ?>">Usuarios</a>
             </div>
         </div>
+        <?php endif; ?>
     </nav>
 
     <!-- Footer Perfil -->

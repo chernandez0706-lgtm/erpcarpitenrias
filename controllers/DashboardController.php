@@ -5,6 +5,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/authz.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -20,6 +21,10 @@ function normalizar_numero($valor) {
 }
 
 if ($action === 'resumen_general') {
+    if (is_sales_role()) {
+        deny_json();
+    }
+
     try {
         $primerDiaMes = date('Y-m-01');
         $primerDiaMesAnterior = date('Y-m-01', strtotime('first day of last month'));

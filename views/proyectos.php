@@ -1,4 +1,8 @@
-<?php if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; } ?>
+<?php
+if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
+require_once __DIR__ . '/../helpers/authz.php';
+$canViewFinancials = can_view_financials();
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -145,6 +149,7 @@
 
     <script>
         let proyectosGlobales =[];
+        const CAN_VIEW_FINANCIALS = <?php echo $canViewFinancials ? 'true' : 'false'; ?>;
         const fmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
         document.addEventListener('DOMContentLoaded', cargarProyectos);
@@ -213,10 +218,12 @@
             <td class="px-6 py-4 text-right font-bold text-green-600 text-sm whitespace-nowrap">${fmt.format(p.total_abonado || 0)}</td>
             <td class="px-6 py-4 text-right font-bold text-gray-900 text-sm whitespace-nowrap">${fmt.format(p.valor_total_venta || 0)}</td>
             <td class="px-6 py-4 text-right whitespace-nowrap">
+                ${CAN_VIEW_FINANCIALS ? `
                 <button onclick="event.stopPropagation(); confirmarEliminar(${p.id}, '${(p.codigo_pry || '').replace(/'/g,"\\'")}', '${(p.nombre_empresa || p.nombre_cliente || '').replace(/'/g,"\\'")}' )"
                     class="w-8 h-8 rounded-lg border border-red-200 bg-white text-red-400 hover:bg-red-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center transition" title="Eliminar proyecto">
                     <i class="fa-solid fa-trash text-xs"></i>
                 </button>
+                ` : ''}
             </td>
         `;
         tbody.appendChild(tr);
@@ -235,10 +242,10 @@
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="inline-flex items-center px-2 py-1 rounded-full text-[10px] font-bold uppercase ${estadoClass}">${p.estado_global || '---'}</span>
-                        <button onclick="event.stopPropagation(); confirmarEliminar(${p.id}, '${(p.codigo_pry || '').replace(/'/g,"\\'")}', '${(p.nombre_empresa || p.nombre_cliente || '').replace(/'/g,"\\'")}' )"
+                        ${CAN_VIEW_FINANCIALS ? `<button onclick="event.stopPropagation(); confirmarEliminar(${p.id}, '${(p.codigo_pry || '').replace(/'/g,"\\'")}', '${(p.nombre_empresa || p.nombre_cliente || '').replace(/'/g,"\\'")}' )"
                             class="w-8 h-8 rounded-lg border border-red-200 bg-white text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition shrink-0">
                             <i class="fa-solid fa-trash text-xs"></i>
-                        </button>
+                        </button>` : ''}
                     </div>
                 </div>
                 <div class="mt-4 grid grid-cols-2 gap-3 text-sm">

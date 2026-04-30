@@ -3,6 +3,8 @@ if (!isset($_SESSION['usuario_id'])) {
     header('Location: ../index.php');
     exit;
 }
+require_once __DIR__ . '/../helpers/authz.php';
+$canViewFinancials = can_view_financials();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -42,23 +44,26 @@ if (!isset($_SESSION['usuario_id'])) {
             <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8 gap-4">
                 <div>
                     <h1 class="text-2xl font-bold text-gray-900">Panel de Control</h1>
-                    <p class="text-sm text-gray-500 mt-1">Resumen general de operaciones, alertas y estado financiero.</p>
+                    <p class="text-sm text-gray-500 mt-1"><?php echo $canViewFinancials ? 'Resumen general de operaciones, alertas y estado financiero.' : 'Alertas operativas de proyectos, tareas y artículos pendientes.'; ?></p>
                 </div>
                 <div class="mt-2 md:mt-0 flex flex-wrap gap-3">
                     <a href="index.php?action=proyecto_form" class="bg-black hover:bg-gray-800 text-white px-4 py-2 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-plus"></i> Nuevo Proyecto
                     </a>
+                    <?php if ($canViewFinancials): ?>
                     <a href="index.php?action=proveedores" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-truck"></i> Nuevo Proveedor
                     </a>
                     <a href="index.php?action=articulos" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-couch"></i> Nuevo Artículo
                     </a>
+                    <?php endif; ?>
                 </div>
             </div>
 
             <div id="dashboard-error" class="hidden mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm"></div>
 
+            <?php if ($canViewFinancials): ?>
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
                 <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex flex-col hover-lift">
                     <div class="flex justify-between items-start gap-3">
@@ -119,6 +124,7 @@ if (!isset($_SESSION['usuario_id'])) {
                     <div id="kpi-cxp-detalle" class="mt-4 text-sm text-gray-400">Calculando composición...</div>
                 </div>
             </div>
+            <?php endif; ?>
 
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-8">
                 <div class="border-b border-gray-100 px-6 py-4 flex justify-between items-center bg-gray-50">
@@ -175,7 +181,9 @@ if (!isset($_SESSION['usuario_id'])) {
                             <i class="fa-solid fa-boxes-packing text-gray-500"></i>
                             Vencimientos de Proveedores
                         </h3>
+                        <?php if ($canViewFinancials): ?>
                         <a href="index.php?action=finanzas" class="text-xs text-gray-500 hover:text-black font-medium">Ver finanzas</a>
+                        <?php endif; ?>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left">
@@ -203,6 +211,7 @@ if (!isset($_SESSION['usuario_id'])) {
             minimumFractionDigits: 0,
             maximumFractionDigits: 0
         });
+        const CAN_VIEW_FINANCIALS = <?php echo $canViewFinancials ? 'true' : 'false'; ?>;
 
         function toggleMenu() {
             const sidebar = document.getElementById('sidebar');
@@ -380,7 +389,7 @@ if (!isset($_SESSION['usuario_id'])) {
         async function loadDashboard() {
             try {
                 await Promise.all([
-                    loadResumen(),
+                    ...(CAN_VIEW_FINANCIALS ? [loadResumen()] : []),
                     loadProyectosPorVencer(),
                     loadVencimientosProveedor(),
                     loadArticulosSinTareas()

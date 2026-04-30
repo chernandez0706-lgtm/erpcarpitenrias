@@ -346,9 +346,9 @@
                 `;
 
                 document.getElementById('kpi-cxp-meta').innerHTML = `
-                    <p>Saldo tareas terminadas: ${fmt.format(data.saldo_tareas_terminadas || 0)}</p>
-                    <p>Saldo tareas por terminar: ${fmt.format(data.saldo_tareas_por_terminar || 0)}</p>
-                    <p class="font-bold text-gray-500 mt-1">${data.total_cxp_pendientes || 0} proveedores con deuda act.</p>
+                    <p>Deuda tareas terminadas: ${fmt.format(data.saldo_tareas_terminadas || 0)}</p>
+                    <p>Total tareas por terminar: ${fmt.format(data.saldo_tareas_por_terminar || 0)}</p>
+                    <p class="font-bold text-gray-500 mt-1">${data.total_cxp_pendientes || 0} proveedores con deuda exigible.</p>
                 `;
             } catch (e) {
                 console.error('Error cargando resumen:', e);
@@ -496,7 +496,9 @@
 
             rows.forEach(p => {
                 const saldo = parseFloat(p.saldo_pendiente || 0);
-                const deuda = parseFloat(p.deuda_total || 0);
+                const deudaTerminadas = parseFloat(p.deuda_terminadas || p.deuda_proyectos || 0);
+                const saldoTerminadas = parseFloat(p.saldo_terminadas || 0);
+                const deudaPorTerminar = parseFloat(p.deuda_por_terminar || 0);
                 const pagado = parseFloat(p.total_pagado || 0);
 
                 let borderClass = 'border-gray-100';
@@ -507,7 +509,7 @@
                 if (saldo > 0) {
                     borderClass = 'border-gray-200';
                     accentBar = '<div class="absolute top-0 left-0 w-1 h-full bg-red-500"></div>';
-                    subtitle = `${deuda > 0 ? 'Saldo pendiente por pagar' : 'Sin deuda liberada'}`;
+                    subtitle = 'Saldo pendiente por tareas terminadas';
                     amountClass = 'text-red-700';
                 }
 
@@ -531,11 +533,13 @@
 
                                     <div class="flex items-center gap-6">
                                         <div class="text-right">
-                                            <p class="text-[10px] text-gray-400 font-bold uppercase leading-none mb-1">Deuda Actual</p>
+                                            <p class="text-[10px] text-gray-400 font-bold uppercase leading-none mb-1">Deuda Total</p>
                                             <p class="text-lg font-bold font-mono ${amountClass}">${fmt.format(saldo)}</p>
-                                            <p class="text-[10px] text-gray-400 mt-0.5">
-                                                Total Terminados: ${fmt.format(deuda)}
-                                            </p>
+                                            <div class="text-[10px] text-gray-400 mt-0.5 space-y-0.5">
+                                                <p>Tareas terminadas: ${fmt.format(deudaTerminadas)}</p>
+                                                <p>Total tareas por terminar: ${fmt.format(deudaPorTerminar)}</p>
+                                                <p>Abonos: ${fmt.format(pagado)}</p>
+                                            </div>
                                         </div>
                                         <div id="icono-detalle-${p.id}" class="text-gray-300 transition-transform duration-200">
                                             <i class="fa-solid fa-chevron-down"></i>
@@ -544,10 +548,10 @@
                                 </button>
 
                                 <div class="flex flex-col gap-2 pt-3 lg:pt-0 lg:border-l lg:pl-6 border-gray-100">
-                                    <button onclick="event.stopPropagation(); abrirSlidePago(${p.id}, '${String(p.nombre || '').replace(/'/g, "\\'")}', ${saldo})"
-                                        class="${saldo > 0 ? 'bg-black hover:bg-gray-800 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'} px-5 py-2.5 rounded-lg text-sm font-medium transition-all active:scale-95 flex items-center justify-center gap-2">
-                                        <i class="fa-solid fa-${saldo > 0 ? 'paper-plane' : 'hand-holding-dollar'}"></i>
-                                        ${saldo > 0 ? 'Pagar' : 'Anticipo'}
+                                    <button onclick="event.stopPropagation(); abrirSlidePago(${p.id}, '${String(p.nombre || '').replace(/'/g, "\\'")}', ${saldoTerminadas})"
+                                        class="${saldoTerminadas > 0 ? 'bg-black hover:bg-gray-800 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'} px-5 py-2.5 rounded-lg text-sm font-medium transition-all active:scale-95 flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-${saldoTerminadas > 0 ? 'paper-plane' : 'hand-holding-dollar'}"></i>
+                                        ${saldoTerminadas > 0 ? 'Pagar' : 'Anticipo'}
                                     </button>
                                     <button onclick="event.stopPropagation(); abrirModalDeudaExterna(${p.id}, '${String(p.nombre || '').replace(/'/g, "\\'")}')"
                                         class="bg-white border border-orange-200 text-orange-600 hover:bg-orange-50 px-5 py-2.5 rounded-lg text-sm font-medium transition-all active:scale-95 flex items-center justify-center gap-2">
@@ -647,7 +651,7 @@
                         </div>
                         <div class="space-y-2">
                             <div class="flex justify-between text-sm">
-                                <span class="text-gray-500">Deuda proyectos</span>
+                                <span class="text-gray-500">Tareas terminadas</span>
                                 <span class="font-bold font-mono">${fmt.format(data.deuda_proyectos || 0)}</span>
                             </div>
                             ${(data.deuda_externa || 0) > 0 ? `
@@ -656,11 +660,11 @@
                                 <span class="font-bold font-mono text-orange-600">${fmt.format(data.deuda_externa || 0)}</span>
                             </div>` : ''}
                             <div class="flex justify-between text-sm border-t border-gray-200 pt-2">
-                                <span class="text-gray-700 font-semibold">Total deuda</span>
+                                <span class="text-gray-700 font-semibold">Tareas terminadas</span>
                                 <span class="font-bold font-mono">${fmt.format(data.deuda_total || 0)}</span>
                             </div>
                             <div class="flex justify-between text-sm">
-                                <span class="text-gray-500">Total pagado</span>
+                                <span class="text-gray-500">Abonos</span>
                                 <span class="font-bold text-green-600 font-mono">${fmt.format(data.total_pagado || 0)}</span>
                             </div>
                             <div class="flex justify-between text-sm pt-2 border-t border-gray-200">
@@ -947,9 +951,17 @@
                         <tbody class="divide-y divide-gray-100 bg-white">
             `;
             tareas.forEach(t => {
+                const proyectoUrl = t.proyecto_id ? `index.php?action=proyecto_form&id=${encodeURIComponent(t.proyecto_id)}` : '';
                 html += `
                     <tr>
-                        <td class="px-3 py-2 font-bold text-gray-900">${t.codigo_pry}</td>
+                        <td class="px-3 py-2 font-bold text-gray-900">
+                            ${proyectoUrl ? `
+                                <a href="${proyectoUrl}" class="inline-flex items-center gap-1 text-gray-900 hover:text-black hover:underline" title="Ir al proyecto ${escapeHTML(t.codigo_pry || '')}">
+                                    ${escapeHTML(t.codigo_pry || 'Proyecto')}
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-gray-400"></i>
+                                </a>
+                            ` : escapeHTML(t.codigo_pry || '---')}
+                        </td>
                         <td class="px-3 py-2 text-gray-600">${escapeHTML(t.concepto_tarea)}</td>
                         <td class="px-3 py-2 text-center">
                             <span class="px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter ${claseEstadoTarea(t.estado_tarea)}">${t.estado_tarea}</span>

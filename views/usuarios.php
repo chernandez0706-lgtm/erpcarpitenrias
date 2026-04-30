@@ -124,6 +124,7 @@
                             <option>Gerencia</option>
                             <option>Asistente</option>
                             <option>Producción</option>
+                            <option>Vendedora</option>
                         </select>
                     </div>
                 </div>

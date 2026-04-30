@@ -2,8 +2,10 @@
 // controllers/UsuarioController.php
 if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/authz.php';
 
 if (!isset($_SESSION['usuario_id'])) { header('Location: ../index.php'); exit; }
+if (is_sales_role()) { deny_json(); }
 
 $action = isset($_GET['op']) ? $_GET['op'] : 'listar';
 

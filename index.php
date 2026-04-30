@@ -1,6 +1,7 @@
 <?php
 // index.php
 session_start();
+require_once __DIR__ . '/helpers/authz.php';
 if(empty($_SESSION['csrf_token'])) { $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); }
 
 // Determinar qué acción quiere hacer el usuario (por defecto 'login')
@@ -33,7 +34,6 @@ switch ($action) {
             exit;
             
         }
-      
         require_once 'views/dashboard.php';
         break;
         case 'clientes':
@@ -49,17 +49,20 @@ switch ($action) {
   
     case 'proveedores':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        if (is_sales_role()) { deny_page(); }
         require_once 'views/proveedores.php';
         break;
  
         case 'usuarios':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        if (is_sales_role()) { deny_page(); }
         require_once 'views/usuarios.php';
         break;
         
         
     case 'articulos':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        if (is_sales_role()) { deny_page(); }
         require_once 'views/articulos.php';
         break;
      case 'proyectos':
@@ -73,6 +76,7 @@ switch ($action) {
         break;
         case 'finanzas':
     if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+    if (is_sales_role()) { deny_page(); }
     require_once 'views/finanzas.php';
     break;
     

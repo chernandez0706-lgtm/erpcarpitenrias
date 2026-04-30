@@ -1,4 +1,8 @@
-<?php if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; } ?>
+<?php
+if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
+require_once __DIR__ . '/../helpers/authz.php';
+$canViewFinancials = can_view_financials();
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -69,15 +73,26 @@
                         <div class="space-y-4">
                             <div>
                                 <label class="block text-xs font-bold text-gray-500 uppercase mb-2"><i class="fa-regular fa-user mr-1"></i> Cliente</label>
-                                <div class="flex gap-2 items-stretch">
-                                    <select id="cliente_id" class="flex-1 border border-gray-300 rounded p-2 text-sm bg-gray-50">
-                                        <option value="">Cargando clientes...</option>
-                                    </select>
-                                    <button type="button" onclick="abrirModalCliente()" class="bg-black text-white px-3 py-2 rounded text-sm hover:bg-gray-800 transition min-w-11" title="Crear Nuevo Cliente">
-                                        <i class="fa-solid fa-plus"></i>
-                                    </button>
-                                </div>
-                            </div>
+                                 <div class="flex flex-nowrap gap-2 items-stretch">
+                                      <div class="flex-1 min-w-0">
+                                          <input type="hidden" id="cliente_id" value="">
+                                          <input id="cliente_buscador" list="lista-clientes-proyecto" autocomplete="off" placeholder="Cargando clientes..." class="w-full border border-gray-300 rounded p-2 text-sm bg-gray-50 focus:ring-1 focus:ring-black focus:border-black outline-none">
+                                          <datalist id="lista-clientes-proyecto"></datalist>
+                                      </div>
+                                      <button type="button" id="btn-editar-cliente" onclick="abrirModalEditarCliente()" class="hidden shrink-0 bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded text-sm hover:bg-gray-50 transition min-w-11 items-center justify-center" title="Editar Cliente">
+                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                             <path d="M12 20h9" />
+                                             <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                         </svg>
+                                     </button>
+                                      <button type="button" onclick="abrirModalCliente()" class="shrink-0 bg-black text-white px-3 py-2 rounded text-sm hover:bg-gray-800 transition min-w-11 flex items-center justify-center" title="Crear Nuevo Cliente">
+                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                             <path d="M12 5v14" />
+                                             <path d="M5 12h14" />
+                                         </svg>
+                                     </button>
+                                 </div>
+                             </div>
                             
                             <div>
                                 <label class="block text-xs font-bold text-gray-500 uppercase mb-2"><i class="fa-regular fa-calendar mr-1"></i> Fecha Entrega (Global)</label>
@@ -113,6 +128,7 @@
                     </div>
 
                     <!-- Tarjeta 3: Caja Negra Global -->
+                    <?php if ($canViewFinancials): ?>
                     <div class="lg:col-span-4 bg-gray-900 rounded-xl shadow-lg border border-black p-6 text-white relative overflow-hidden flex flex-col justify-center">
                         <div class="absolute right-0 top-0 opacity-10 text-8xl -mt-4 -mr-4"><i class="fa-solid fa-chart-pie"></i></div>
                         <h2 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Rentabilidad Total</h2>
@@ -135,6 +151,7 @@
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- BLOQUE 2: PRODUCTOS -->
@@ -156,14 +173,18 @@
     <div id="modal-cliente" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center backdrop-blur-sm p-4">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
         <div class="bg-gray-50 px-6 py-4 border-b border-gray-100 flex justify-between items-center">
-            <h3 class="font-bold text-lg text-gray-900">Registrar Nuevo Cliente</h3>
-            <button type="button" onclick="cerrarModalCliente()" class="text-gray-400 hover:text-red-500">
-                <i class="fa-solid fa-xmark text-xl"></i>
-            </button>
-        </div>
+             <h3 id="titulo-modal-cliente" class="font-bold text-lg text-gray-900">Registrar Nuevo Cliente</h3>
+             <button type="button" onclick="cerrarModalCliente()" class="text-gray-400 hover:text-red-500">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                     <path d="M18 6 6 18" />
+                     <path d="m6 6 12 12" />
+                 </svg>
+             </button>
+         </div>
 
-        <form id="form-cliente-proyecto" class="p-6 space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+         <form id="form-cliente-proyecto" class="p-6 space-y-4">
+             <input type="hidden" name="id" id="cliente-modal-id" value="">
+             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div class="col-span-1">
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Tipo</label>
                     <select name="tipo_documento" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black">
@@ -293,7 +314,7 @@
                 </div>
             </div>
 
-            <div>
+            <div class="<?php echo $canViewFinancials ? '' : 'hidden'; ?>">
                 <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Costo</label>
                 <input type="number" id="tarea-costo" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black" placeholder="$0">
             </div>
@@ -352,7 +373,9 @@
                 <div>
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Precio Unitario</label>
                     <input type="number" id="producto-precio" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black" min="0">
+                    <?php if ($canViewFinancials): ?>
                     <div id="costo-hint" class="text-[10px] text-gray-500 mt-1 font-semibold"></div>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -371,6 +394,7 @@
    <script>
 
 
+    const CAN_VIEW_FINANCIALS = <?php echo $canViewFinancials ? 'true' : 'false'; ?>;
     let huboCambios = false;
 
     // Detectar cambios para auto-guardado (evitando clicks en modales para no sobreescribir medias-ediciones)
@@ -490,6 +514,7 @@
 
     let catalogoArticulos = [];
     let listaProveedores = [];
+    let listaClientes = [];
     const fmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
     // ---------------------------------------------------------
@@ -545,17 +570,80 @@
         try {
             const res = await fetch('controllers/ProyectoController.php?op=datos_formulario');
             const data = await res.json();
-            const selCli = document.getElementById('cliente_id');
-            selCli.innerHTML = '<option value="">Seleccionar cliente...</option>';
-            data.clientes.forEach(c => {
-                selCli.innerHTML += `<option value="${c.id}">${c.nombre_empresa || c.nombre_completo}</option>`;
-            });
+            listaClientes = data.clientes || [];
+            renderOpcionesClientes();
+            actualizarBotonEditarCliente();
             catalogoArticulos = data.articulos;
 
             const resProv = await fetch('controllers/ProveedorController.php?op=listar');
             listaProveedores = await resProv.json();
             llenarSelectProveedoresTarea();
         } catch(e) { console.error("Error cargando BD", e); }
+    }
+
+    function nombreCliente(c) {
+        return (c.nombre_empresa || c.nombre_completo || '').trim();
+    }
+
+    function etiquetaCliente(c) {
+        const nombre = nombreCliente(c) || 'Cliente sin nombre';
+        return `${nombre} · ID ${c.id}`;
+    }
+
+    function renderOpcionesClientes() {
+        const lista = document.getElementById('lista-clientes-proyecto');
+        const input = document.getElementById('cliente_buscador');
+        if (!lista || !input) return;
+
+        lista.innerHTML = '';
+        listaClientes.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = etiquetaCliente(c);
+            opt.label = nombreCliente(c);
+            lista.appendChild(opt);
+        });
+
+        input.placeholder = 'Escribe el nombre del cliente...';
+    }
+
+    function seleccionarClientePorId(clienteId) {
+        const hidden = document.getElementById('cliente_id');
+        const input = document.getElementById('cliente_buscador');
+        const cliente = listaClientes.find(c => String(c.id) === String(clienteId));
+
+        if (hidden) hidden.value = cliente ? cliente.id : '';
+        if (input) input.value = cliente ? etiquetaCliente(cliente) : '';
+        actualizarBotonEditarCliente();
+    }
+
+    function sincronizarClienteDesdeTexto() {
+        const hidden = document.getElementById('cliente_id');
+        const input = document.getElementById('cliente_buscador');
+        if (!hidden || !input) return;
+
+        const texto = input.value.trim().toLowerCase();
+        if (!texto) {
+            hidden.value = '';
+            actualizarBotonEditarCliente();
+            return;
+        }
+
+        const coincidenciasExactas = listaClientes.filter(c => {
+            const nombre = nombreCliente(c).toLowerCase();
+            const etiqueta = etiquetaCliente(c).toLowerCase();
+            return etiqueta === texto || nombre === texto;
+        });
+
+        const coincidenciasParciales = listaClientes.filter(c => {
+            const nombre = nombreCliente(c).toLowerCase();
+            const etiqueta = etiquetaCliente(c).toLowerCase();
+            return etiqueta.includes(texto) || nombre.includes(texto);
+        });
+
+        const coincidencias = coincidenciasExactas.length ? coincidenciasExactas : coincidenciasParciales;
+
+        hidden.value = coincidencias.length === 1 ? coincidencias[0].id : '';
+        actualizarBotonEditarCliente();
     }
 
     async function cargarVentaExistente(id) {
@@ -575,8 +663,7 @@
         const titulo = document.getElementById('titulo-pagina');
         if(titulo) titulo.innerText = 'Editar Venta PRY-' + (1000 + parseInt(id));
 
-        const cliente = document.getElementById('cliente_id');
-        if(cliente) cliente.value = p.cliente_id;
+        seleccionarClientePorId(p.cliente_id);
 
         const fecha = document.getElementById('fecha_entrega');
         if(fecha) fecha.value = p.fecha_entrega_prometida;
@@ -1052,7 +1139,6 @@ function eliminarProducto(index) {
                 let margenProd = subtotalProd > 0 ? ((gananciaProd / subtotalProd) * 100) : 0;
                 let colorGanancia = gananciaProd < 0 ? 'text-red-600' : 'text-green-600';
                 let colorMargen = margenProd < 0 ? 'text-red-600' : 'text-cyan-600';
-
                 let tareasHTML = prod.tareas.map((t, tIndex) => `
                     <div class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
                         <div class="flex items-start justify-between gap-3">
@@ -1064,7 +1150,7 @@ function eliminarProducto(index) {
                                 <p class="text-sm text-gray-700">${escapeHTML(t.nombre || 'Sin concepto')}</p>
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
                                     <span><i class="fa-regular fa-calendar mr-1"></i>${t.fecha || 'Sin fecha'}</span>
-                                    <span class="font-semibold text-gray-800">${fmt.format(t.costo || 0)}</span>
+                                    ${CAN_VIEW_FINANCIALS ? `<span class="font-semibold text-gray-800">${fmt.format(t.costo || 0)}</span>` : ''}
                                 </div>
                             </div>
 
@@ -1129,26 +1215,33 @@ function eliminarProducto(index) {
 
 <div class="flex flex-col gap-3 lg:min-w-[520px]">
    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-end gap-3">
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:flex-1">
-        <div class="rounded-xl bg-white border border-gray-200 px-3 py-2">
-            <p class="text-[10px] font-bold uppercase text-gray-500">Cant.</p>
-            <p class="text-sm font-bold text-gray-900 mt-1">${prod.cantidad}</p>
-        </div>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 lg:flex-1 min-w-0 rounded-xl bg-gray-50 border border-gray-200 px-3 py-2 text-xs leading-tight">
+        <span class="inline-flex items-baseline gap-1 min-w-0">
+            <span class="font-bold uppercase tracking-wide text-gray-500 shrink-0">Cant.</span>
+            <span class="font-semibold text-gray-900 tabular-nums break-words">${prod.cantidad}</span>
+        </span>
 
-        <div class="rounded-xl bg-white border border-gray-200 px-3 py-2">
-            <p class="text-[10px] font-bold uppercase text-gray-500">Precio</p>
-            <p class="text-sm font-bold text-blue-700 mt-1">${fmt.format(prod.precio || 0)}</p>
-        </div>
+        <span class="inline-flex items-baseline gap-1 min-w-0">
+            <span class="font-bold uppercase tracking-wide text-gray-500 shrink-0">Precio</span>
+            <span class="font-semibold text-blue-700 tabular-nums break-words">${fmt.format(prod.precio || 0)}</span>
+        </span>
 
-        <div class="rounded-xl bg-white border border-gray-200 px-3 py-2">
-            <p class="text-[10px] font-bold uppercase text-gray-500">Ganancia</p>
-            <p class="text-sm font-bold mt-1 ${colorGanancia}">${fmt.format(gananciaProd)}</p>
-        </div>
+        <span class="inline-flex items-baseline gap-1 min-w-0">
+            <span class="font-bold uppercase tracking-wide text-gray-500 shrink-0">Total</span>
+            <span class="font-semibold text-slate-900 tabular-nums break-words">${fmt.format(subtotalProd)}</span>
+        </span>
 
-        <div class="rounded-xl bg-white border border-gray-200 px-3 py-2">
-            <p class="text-[10px] font-bold uppercase text-gray-500">Margen</p>
-            <p class="text-sm font-bold mt-1 ${colorMargen}">${margenProd.toFixed(1)}%</p>
-        </div>
+        ${CAN_VIEW_FINANCIALS ? `
+            <span class="inline-flex items-baseline gap-1 min-w-0">
+                <span class="font-bold uppercase tracking-wide text-gray-500 shrink-0">Ganancia</span>
+                <span class="font-semibold tabular-nums break-words ${colorGanancia}">${fmt.format(gananciaProd)}</span>
+            </span>
+
+            <span class="inline-flex items-baseline gap-1 min-w-0">
+                <span class="font-bold uppercase tracking-wide text-gray-500 shrink-0">Margen</span>
+                <span class="font-semibold tabular-nums break-words ${colorMargen}">${margenProd.toFixed(1)}%</span>
+            </span>
+        ` : ''}
     </div>
 
     <div class="flex items-center gap-2 lg:shrink-0">
@@ -1247,14 +1340,14 @@ function abrirModalTarea(productoIndex, tareaIndex = null) {
         nombre.value = t.nombre || '';
         fecha.value = t.fecha || new Date().toISOString().split('T')[0];
         estado.value = t.estado || 'Por Iniciar';
-        costo.value = t.costo || 0;
+        if (costo) costo.value = t.costo || 0;
     } else {
         titulo.innerText = 'Añadir Tarea';
         proveedor.value = '';
         nombre.value = '';
         fecha.value = new Date().toISOString().split('T')[0];
         estado.value = 'Por Iniciar';
-        costo.value = '';
+        if (costo) costo.value = '';
     }
 
     modal.classList.remove('hidden');
@@ -1276,7 +1369,8 @@ function guardarTareaDesdeModal(e) {
     const nombre = document.getElementById('tarea-nombre').value.trim();
     const fecha = document.getElementById('tarea-fecha').value;
     const estado = document.getElementById('tarea-estado').value;
-    const costo = parseFloat(document.getElementById('tarea-costo').value || 0);
+    const costoInput = document.getElementById('tarea-costo');
+    const costo = CAN_VIEW_FINANCIALS && costoInput ? parseFloat(costoInput.value || 0) : 0;
 
     if (!proveedor_id) {
         alert('Debes seleccionar el proveedor');
@@ -1318,21 +1412,86 @@ function guardarTareaDesdeModal(e) {
     const ganancia = v - c;
     const margen = v > 0 ? ((ganancia / v) * 100) : 0;
 
-    document.getElementById('kpi-venta-total').innerText = fmt.format(v);
-    document.getElementById('kpi-costo-total').innerText = '-' + fmt.format(c);
-    document.getElementById('kpi-ganancia').innerText = fmt.format(ganancia);
+    const kpiVenta = document.getElementById('kpi-venta-total');
+    const kpiCosto = document.getElementById('kpi-costo-total');
+    const kpiGanancia = document.getElementById('kpi-ganancia');
+    const kpiMargen = document.getElementById('kpi-margen');
+
+    if (kpiVenta) kpiVenta.innerText = fmt.format(v);
+    if (kpiCosto) kpiCosto.innerText = '-' + fmt.format(c);
+    if (kpiGanancia) kpiGanancia.innerText = fmt.format(ganancia);
     document.getElementById('kpi-saldo').innerText = fmt.format(v - abonos);
-    document.getElementById('kpi-margen').innerHTML = `Margen: <span class="font-bold text-white">${margen.toFixed(1)}%</span>`;
+    if (kpiMargen) kpiMargen.innerHTML = `Margen: <span class="font-bold text-white">${margen.toFixed(1)}%</span>`;
 
     actualizarEstadoGlobalVisual();
 }
+function actualizarBotonEditarCliente() {
+    const select = document.getElementById('cliente_id');
+    const btn = document.getElementById('btn-editar-cliente');
+    if (!select || !btn) return;
+
+    if (select.value) {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+    } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
+    }
+}
+
+function setTituloModalCliente(titulo) {
+    const tituloModal = document.getElementById('titulo-modal-cliente');
+    if (tituloModal) tituloModal.innerText = titulo;
+}
+
 function abrirModalCliente() {
+    const form = document.getElementById('form-cliente-proyecto');
+    if (form) form.reset();
+    const idInput = document.getElementById('cliente-modal-id');
+    if (idInput) idInput.value = '';
+    setTituloModalCliente('Registrar Nuevo Cliente');
     document.getElementById('modal-cliente').classList.remove('hidden');
+}
+
+async function abrirModalEditarCliente() {
+    const select = document.getElementById('cliente_id');
+    const clienteId = select ? select.value : '';
+    if (!clienteId) return;
+
+    try {
+        const res = await fetch(`controllers/ClienteController.php?op=obtener&id=${clienteId}`);
+        const data = await res.json();
+
+        if (!data || !data.id) {
+            alert('No se pudo cargar el cliente seleccionado');
+            return;
+        }
+
+        const form = document.getElementById('form-cliente-proyecto');
+        form.reset();
+        form.elements.id.value = data.id || '';
+        form.elements.tipo_documento.value = data.tipo_documento || 'CC';
+        form.elements.numero_documento.value = data.numero_documento || '';
+        form.elements.nombre_completo.value = data.nombre_completo || '';
+        form.elements.nombre_empresa.value = data.nombre_empresa || '';
+        form.elements.ciudad.value = data.ciudad || '';
+        form.elements.telefono.value = data.telefono || '';
+        form.elements.email.value = data.email || '';
+
+        setTituloModalCliente('Editar Cliente');
+        document.getElementById('modal-cliente').classList.remove('hidden');
+    } catch (error) {
+        console.error(error);
+        alert('Ocurrió un error al cargar el cliente');
+    }
 }
 
 function cerrarModalCliente() {
     document.getElementById('modal-cliente').classList.add('hidden');
     document.getElementById('form-cliente-proyecto').reset();
+    const idInput = document.getElementById('cliente-modal-id');
+    if (idInput) idInput.value = '';
+    setTituloModalCliente('Registrar Nuevo Cliente');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1359,18 +1518,31 @@ const selectTipoProducto = document.getElementById('producto-tipo');
 if (selectTipoProducto) {
     selectTipoProducto.addEventListener('change', toggleNombreProductoModal);
 }
+
+const selectCliente = document.getElementById('cliente_id');
+const inputCliente = document.getElementById('cliente_buscador');
+if (selectCliente) {
+    actualizarBotonEditarCliente();
+}
+if (inputCliente) {
+    inputCliente.addEventListener('input', sincronizarClienteDesdeTexto);
+    inputCliente.addEventListener('change', sincronizarClienteDesdeTexto);
+    inputCliente.addEventListener('blur', sincronizarClienteDesdeTexto);
+}
 });
 
 async function guardarClienteCompletoDesdeProyecto(e) {
     e.preventDefault();
 
     const form = document.getElementById('form-cliente-proyecto');
+    const clienteEditadoId = form.elements.id.value;
     const formData = new FormData(form);
     formData.append('ajax', '1');
     formData.append('csrf_token', window.csrfToken);
+    const op = clienteEditadoId ? 'actualizar' : 'guardar';
 
     try {
-        const res = await fetch('controllers/ClienteController.php?op=guardar', {
+        const res = await fetch(`controllers/ClienteController.php?op=${op}`, {
             method: 'POST',
             body: formData
         });
@@ -1379,7 +1551,7 @@ async function guardarClienteCompletoDesdeProyecto(e) {
 
         if (data.status === 'success') {
             await cargarDatosBase();
-            document.getElementById('cliente_id').value = data.id;
+            seleccionarClientePorId(clienteEditadoId || data.id);
             cerrarModalCliente();
         } else {
             alert(data.message || 'No se pudo guardar el cliente');
@@ -1390,32 +1562,37 @@ async function guardarClienteCompletoDesdeProyecto(e) {
     }
 }
 function actualizarEstadoGlobalVisual() {
-    let total = 0;
-    let porIniciar = 0;
-    let enProduccion = 0;
-    let terminadas = 0;
+    const totalProductos = venta.detalles.length;
+    let productosTerminados = 0;
+    let hayEnProduccion = false;
 
     venta.detalles.forEach(prod => {
-        (prod.tareas || []).forEach(t => {
-            if (!t.proveedor_id) return;
+        if (prod.articulo_id) {
+            productosTerminados++;
+            return;
+        }
 
-            total++;
+        const tareasValidas = (prod.tareas || []).filter(t => t.proveedor_id);
+        if (!tareasValidas.length) return;
+
+        let todasTerminadas = true;
+        tareasValidas.forEach(t => {
             const estado = (t.estado || '').trim();
-
-            if (estado === 'Por Iniciar') porIniciar++;
-            else if (estado === 'En Produccion') enProduccion++;
-            else if (estado === 'Terminado') terminadas++;
+            if (estado !== 'Terminado') todasTerminadas = false;
+            if (estado === 'En Produccion') hayEnProduccion = true;
         });
+
+        if (todasTerminadas) productosTerminados++;
     });
 
     let texto = 'POR INICIAR';
     let clases = 'inline-block text-xs font-bold px-2 py-1 rounded uppercase ';
 
-    if (total > 0) {
-        if (terminadas === total) {
+    if (totalProductos > 0) {
+        if (productosTerminados === totalProductos) {
             texto = 'TERMINADO';
             clases += 'bg-green-100 text-green-700';
-        } else if (enProduccion > 0) {
+        } else if (hayEnProduccion || productosTerminados > 0) {
             texto = 'EN PRODUCCION';
             clases += 'bg-blue-100 text-blue-700';
         } else {
