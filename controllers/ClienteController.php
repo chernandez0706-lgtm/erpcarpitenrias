@@ -72,7 +72,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && ($action == 'guardar' || $action == 
             echo json_encode([
                 'status' => 'success',
                 'id' => $insertedId,
-                'nombre' => $empresa ?: $nombre
+                'nombre' => $nombre,
+                'nombre_empresa' => $empresa ?: null,
+                'direccion' => $direccion ?: null
             ]);
         } else {
             header('Location: ../index.php?action=clientes&status=success');

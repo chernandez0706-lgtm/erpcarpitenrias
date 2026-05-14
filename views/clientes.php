@@ -190,6 +190,7 @@ if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.
 
                 data.forEach(cliente => {
                     const empresa = cliente.nombre_empresa ? `<br><span class="text-xs text-gray-400 font-bold">${escapeHTML(cliente.nombre_empresa)}</span>` : '';
+                    const direccion = cliente.direccion ? `<br><span class="text-xs text-gray-400 ml-4">${escapeHTML(cliente.direccion)}</span>` : '';
                     const row = `
                         <tr class="hover:bg-gray-50 transition border-b border-gray-50">
                             <td class="px-6 py-4">
@@ -201,6 +202,7 @@ if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.
                             </td>
                             <td class="px-6 py-4 text-gray-600 text-xs">
                                 <i class="fa-solid fa-location-dot mr-1"></i> ${escapeHTML(cliente.ciudad)}
+                                ${direccion}
                             </td>
                             <td class="px-6 py-4 text-sm">
                                 <p><i class="fa-solid fa-phone text-gray-400 mr-1"></i> ${escapeHTML(cliente.telefono)}</p>

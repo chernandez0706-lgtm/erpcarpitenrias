@@ -294,7 +294,7 @@
                 </div>
 
                 <div class="pt-2 flex gap-3">
-                    <button type="submit" class="flex-1 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2.5 rounded-md text-sm font-medium transition-all active:scale-95 shadow-md">
+                    <button type="submit" style="background-color: #f97316; color: #ffffff;" class="flex-1 hover:opacity-90 px-4 py-2.5 rounded-md text-sm font-medium transition-all active:scale-95 shadow-md">
                         Registrar Deuda
                     </button>
                     <button type="button" onclick="cerrarModalDeudaExterna()" class="px-4 py-2.5 rounded-md text-sm font-medium border border-gray-300 bg-white hover:bg-gray-50 transition">
@@ -500,25 +500,34 @@
                 const saldoTerminadas = parseFloat(p.saldo_terminadas || 0);
                 const deudaPorTerminar = parseFloat(p.deuda_por_terminar || 0);
                 const pagado = parseFloat(p.total_pagado || 0);
+                const saldoFavor = Math.max(pagado - deudaTerminadas, 0);
+                const montoResumen = saldo > 0 ? saldo : saldoFavor;
 
                 let borderClass = 'border-gray-100';
                 let accentBar = '';
                 let subtitle = 'Al día. Sin deudas pendientes.';
                 let amountClass = 'text-gray-400';
+                let resumenLabel = 'Deuda Total';
 
                 if (saldo > 0) {
                     borderClass = 'border-gray-200';
                     accentBar = '<div class="absolute top-0 left-0 w-1 h-full bg-red-500"></div>';
                     subtitle = 'Saldo pendiente por tareas terminadas';
                     amountClass = 'text-red-700';
+                } else if (saldoFavor > 0) {
+                    borderClass = 'border-green-100';
+                    accentBar = '<div class="absolute top-0 left-0 w-1 h-full bg-green-500"></div>';
+                    subtitle = 'Abonos superiores a tareas terminadas';
+                    amountClass = 'text-green-700';
+                    resumenLabel = 'Saldo a Favor';
                 }
 
                 cont.innerHTML += `
                     <div class="bg-white rounded-xl shadow-sm border ${borderClass} overflow-hidden transition-all hover:border-gray-300 relative">
                         ${accentBar}
-                        <div class="px-6 py-4 ${saldo > 0 ? 'bg-red-50/20' : ''}">
+                        <div class="px-6 py-4 ${saldo > 0 ? 'bg-red-50/20' : saldoFavor > 0 ? 'bg-green-50/20' : ''}">
                             <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                                <button type="button" onclick="toggleDetalleProveedor(${p.id})" class="flex-1 text-left flex items-center justify-between gap-4 ${saldo > 0 ? 'pl-2' : ''}">
+                                <button type="button" onclick="toggleDetalleProveedor(${p.id})" class="flex-1 text-left flex items-center justify-between gap-4 ${saldo > 0 || saldoFavor > 0 ? 'pl-2' : ''}">
                                     <div class="flex items-center gap-4">
                                         <div class="w-10 h-10 rounded bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-400">
                                             <i class="fa-solid fa-truck-field"></i>
@@ -533,8 +542,8 @@
 
                                     <div class="flex items-center gap-6">
                                         <div class="text-right">
-                                            <p class="text-[10px] text-gray-400 font-bold uppercase leading-none mb-1">Deuda Total</p>
-                                            <p class="text-lg font-bold font-mono ${amountClass}">${fmt.format(saldo)}</p>
+                                            <p class="text-[10px] text-gray-400 font-bold uppercase leading-none mb-1">${resumenLabel}</p>
+                                            <p class="text-lg font-bold font-mono ${amountClass}">${fmt.format(montoResumen)}</p>
                                             <div class="text-[10px] text-gray-400 mt-0.5 space-y-0.5">
                                                 <p>Tareas terminadas: ${fmt.format(deudaTerminadas)}</p>
                                                 <p>Total tareas por terminar: ${fmt.format(deudaPorTerminar)}</p>

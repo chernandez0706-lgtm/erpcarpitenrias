@@ -209,20 +209,25 @@ $canViewFinancials = can_view_financials();
                 <input type="text" name="nombre_empresa" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black" placeholder="Ej: Hotel Casa Blanca">
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Ciudad</label>
-                    <input type="text" name="ciudad" required class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black" placeholder="Ej: Bogotá">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Teléfono / Celular</label>
-                    <input type="text" name="telefono" required class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black">
-                </div>
-            </div>
+             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                 <div>
+                     <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Ciudad</label>
+                     <input type="text" name="ciudad" required class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black" placeholder="Ej: Bogotá">
+                 </div>
+                 <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Dirección (Opcional)</label>
+                    <input type="text" name="direccion" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black" placeholder="Ej: Calle 123">
+                 </div>
+             </div>
 
             <div>
-                <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Correo Electrónico</label>
-                <input type="email" name="email" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black">
+                <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Teléfono / Celular</label>
+                <input type="text" name="telefono" required class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black">
+            </div>
+
+             <div>
+                 <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Correo Electrónico</label>
+                 <input type="email" name="email" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black">
             </div>
 
             <div class="pt-4 flex flex-col-reverse sm:flex-row justify-end gap-2">
@@ -582,12 +587,13 @@ $canViewFinancials = can_view_financials();
     }
 
     function nombreCliente(c) {
-        return (c.nombre_empresa || c.nombre_completo || '').trim();
+        return (c.nombre_completo || '').trim();
     }
 
     function etiquetaCliente(c) {
         const nombre = nombreCliente(c) || 'Cliente sin nombre';
-        return `${nombre} · ID ${c.id}`;
+        const empresa = (c.nombre_empresa || '').trim();
+        return empresa ? `${nombre} · ${empresa} · ID ${c.id}` : `${nombre} · ID ${c.id}`;
     }
 
     function renderOpcionesClientes() {
@@ -599,7 +605,7 @@ $canViewFinancials = can_view_financials();
         listaClientes.forEach(c => {
             const opt = document.createElement('option');
             opt.value = etiquetaCliente(c);
-            opt.label = nombreCliente(c);
+            opt.label = nombreCliente(c) || 'Cliente sin nombre';
             lista.appendChild(opt);
         });
 
@@ -1475,6 +1481,7 @@ async function abrirModalEditarCliente() {
         form.elements.nombre_completo.value = data.nombre_completo || '';
         form.elements.nombre_empresa.value = data.nombre_empresa || '';
         form.elements.ciudad.value = data.ciudad || '';
+        form.elements.direccion.value = data.direccion || '';
         form.elements.telefono.value = data.telefono || '';
         form.elements.email.value = data.email || '';
 
