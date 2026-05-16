@@ -3,8 +3,8 @@
 // Lógica para saber qué menú activar
 require_once __DIR__ . '/../helpers/authz.php';
 $p = $page ?? 'dashboard';
-$isParam = in_array($p, ['clientes', 'proveedores', 'usuarios', 'articulos']);
-$showRestrictedSections = !is_sales_role();
+$isParam = in_array($p, ['clientes', 'proveedores', 'usuarios', 'articulos', 'perfiles']);
+$showParam = can('clientes.view') || can('proveedores.view') || can('articulos.view') || can('usuarios.view') || can('perfiles.view');
 ?>
 
 
@@ -82,21 +82,25 @@ $showRestrictedSections = !is_sales_role();
     <nav class="flex-1 space-y-1 px-2 overflow-y-auto">
 
         <!-- Dashboard -->
+        <?php if (can('dashboard.view')): ?>
         <a href="index.php?action=dashboard"
             class="flex items-center space-x-3 px-4 py-3 rounded-lg transition <?php echo $p == 'dashboard' ? 'bg-gray-900 text-white border-l-4 border-white' : 'text-gray-400 hover:bg-gray-900 hover:text-white'; ?>">
             <i class="fa-solid fa-chart-line w-5"></i>
             <span class="font-medium hide-on-collapse">Dashboard</span>
         </a>
+        <?php endif; ?>
 
         <!-- Proyectos -->
+        <?php if (can('proyectos.view')): ?>
         <a href="index.php?action=proyectos"
             class="flex items-center space-x-3 px-4 py-3 rounded-lg transition <?php echo $p == 'proyectos' ? 'bg-gray-900 text-white border-l-4 border-white' : 'text-gray-400 hover:bg-gray-900 hover:text-white'; ?>">
             <i class="fa-solid fa-layer-group w-5"></i>
             <span class="font-medium hide-on-collapse">Proyectos</span>
         </a>
+        <?php endif; ?>
 
         <!-- Finanzas -->
-        <?php if ($showRestrictedSections): ?>
+        <?php if (can('finanzas.view')): ?>
         <a href="index.php?action=finanzas"
             class="flex items-center space-x-3 px-4 py-3 rounded-lg transition <?php echo $p == 'finanzas' ? 'bg-gray-900 text-white border-l-4 border-white' : 'text-gray-400 hover:bg-gray-900 hover:text-white'; ?>">
             <i class="fa-solid fa-wallet w-5"></i>
@@ -105,7 +109,7 @@ $showRestrictedSections = !is_sales_role();
         <?php endif; ?>
 
         <!-- PARAMETRIZACIÓN -->
-        <?php if ($showRestrictedSections): ?>
+        <?php if ($showParam): ?>
         <div class="pt-4 pb-2">
             <p class="px-4 text-[10px] hide-on-collapse font-semibold text-gray-500 uppercase tracking-wider mb-2">
                 Configuración</p>
@@ -121,16 +125,28 @@ $showRestrictedSections = !is_sales_role();
             </button>
 
             <div id="submenu-param" class="mt-1 space-y-1 pl-11 <?php echo $isParam ? 'block' : 'hidden'; ?>">
+                <?php if (can('clientes.view')): ?>
                 <a href="index.php?action=clientes"
                     class="block py-2 px-2 rounded text-sm transition <?php echo $p == 'clientes' ? 'text-white font-bold' : 'text-gray-500 hover:text-gray-300'; ?>">Clientes</a>
+                <?php endif; ?>
+                <?php if (can('proveedores.view')): ?>
                 <a href="index.php?action=proveedores"
                     class="block py-2 px-2 rounded text-sm transition <?php echo $p == 'proveedores' ? 'text-white font-bold' : 'text-gray-500 hover:text-gray-300'; ?>">Proveedores</a>
+                <?php endif; ?>
 
+                <?php if (can('articulos.view')): ?>
                 <a href="index.php?action=articulos"
                     class="block py-2 px-2 rounded text-sm transition <?php echo $p == 'articulos' ? 'text-white font-bold' : 'text-gray-500 hover:text-gray-300'; ?>">Catálogo
                     Artículos</a>
+                <?php endif; ?>
+                <?php if (can('usuarios.view')): ?>
                 <a href="index.php?action=usuarios"
                     class="block py-2 px-2 rounded text-sm transition <?php echo $p == 'usuarios' ? 'text-white font-bold' : 'text-gray-500 hover:text-gray-300'; ?>">Usuarios</a>
+                <?php endif; ?>
+                <?php if (can('perfiles.view')): ?>
+                <a href="index.php?action=perfiles"
+                    class="block py-2 px-2 rounded text-sm transition <?php echo $p == 'perfiles' ? 'text-white font-bold' : 'text-gray-500 hover:text-gray-300'; ?>">Perfiles y permisos</a>
+                <?php endif; ?>
             </div>
         </div>
         <?php endif; ?>
@@ -147,7 +163,7 @@ $showRestrictedSections = !is_sales_role();
                 <p class="text-sm font-medium text-white truncate"><?php echo htmlspecialchars($_SESSION['nombre']); ?>
                 </p>
                 <p class="text-[10px] text-gray-400 uppercase tracking-wider">
-                    <?php echo htmlspecialchars($_SESSION['rol']); ?>
+                    <?php echo htmlspecialchars($_SESSION['perfil_nombre'] ?? $_SESSION['rol']); ?>
                 </p>
             </div>
         </div>
@@ -179,7 +195,8 @@ $showRestrictedSections = !is_sales_role();
             icon.classList.remove('fa-chevron-left');
             icon.classList.add('fa-chevron-right');
             // collapse submenu if open
-            if (!document.getElementById('submenu-param').classList.contains('hidden')) { toggleParam(); }
+            const submenuParam = document.getElementById('submenu-param');
+            if (submenuParam && !submenuParam.classList.contains('hidden')) { toggleParam(); }
         } else {
             icon.classList.remove('fa-chevron-right');
             icon.classList.add('fa-chevron-left');
@@ -204,6 +221,7 @@ $showRestrictedSections = !is_sales_role();
     function toggleParam() {
         const submenu = document.getElementById('submenu-param');
         const arrow = document.getElementById('arrow-param');
+        if (!submenu || !arrow) return;
         submenu.classList.toggle('hidden');
         arrow.classList.toggle('rotate-180');
     }

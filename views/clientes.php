@@ -1,5 +1,8 @@
 <?php
 if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
+require_once __DIR__ . '/../helpers/authz.php';
+$canCreateClientes = can('clientes.create');
+$canEditClientes = can('clientes.edit');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -30,9 +33,11 @@ if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.
                     <h1 class="text-2xl font-bold text-gray-900">Directorio de Clientes</h1>
                     <p class="text-sm text-gray-500">Gestiona a quién le vendes.</p>
                 </div>
+                <?php if ($canCreateClientes): ?>
                 <button onclick="abrirModalCrear()" class="bg-black text-white px-4 py-2 rounded-lg text-sm font-medium shadow-md hover:bg-gray-800 transition flex items-center gap-2">
                     <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">Nuevo Cliente</span>
                 </button>
+                <?php endif; ?>
             </div>
 
             <!-- Alertas -->
@@ -139,6 +144,8 @@ if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.
 
     <script>
         // Función para abrir/cerrar modal
+        const CAN_EDIT_CLIENTES = <?php echo $canEditClientes ? 'true' : 'false'; ?>;
+
         function toggleModal(id) {
             const modal = document.getElementById(id);
             modal.classList.toggle('hidden');
@@ -209,7 +216,7 @@ if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.
                                 <p class="text-xs text-blue-600 mt-0.5">${cliente.email || ''}</p>
                             </td>
                             <td class="px-6 py-4 text-right">
-                                <button onclick="abrirModalEditar(${cliente.id})" class="text-blue-500 hover:text-blue-700"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
+                                ${CAN_EDIT_CLIENTES ? `<button onclick="abrirModalEditar(${cliente.id})" class="text-blue-500 hover:text-blue-700"><i class="fa-solid fa-pen-to-square"></i> Editar</button>` : ''}
                             </td>
                         </tr>
                     `;

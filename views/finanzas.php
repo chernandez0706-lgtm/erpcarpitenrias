@@ -1,4 +1,11 @@
-<?php if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; } ?>
+<?php
+if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
+require_once __DIR__ . '/../helpers/authz.php';
+$canViewCxc = can('finanzas.cxc.view');
+$canViewCxp = can('finanzas.cxp.view');
+$canRegisterClientPayments = can('finanzas.payments.register');
+$canRegisterProviderPayments = can('finanzas.payments.register_provider');
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -64,12 +71,16 @@
                 <!-- PESTAÑAS -->
                 <div class="border-b border-gray-200 mb-6 flex justify-between items-end">
                     <nav class="-mb-px flex gap-8">
+                        <?php if ($canViewCxc): ?>
                         <button onclick="cambiarTab('cxc')" id="tab-cxc" class="border-black text-black whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm">
                             Cuentas por Cobrar (CxC)
                         </button>
+                        <?php endif; ?>
+                        <?php if ($canViewCxp): ?>
                         <button onclick="cambiarTab('cxp')" id="tab-cxp" class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition">
                             Cuentas por Pagar (CxP)
                         </button>
+                        <?php endif; ?>
                     </nav>
 
                     <div class="pb-2 hidden sm:block">
@@ -81,7 +92,7 @@
                 </div>
 
                 <!-- PANEL CXC -->
-                <section id="panel-cxc">
+                <section id="panel-cxc" class="<?php echo $canViewCxc ? '' : 'hidden'; ?>">
                     <div id="lista-cxc" class="space-y-4">
                         <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 text-center text-gray-400 animate-pulse">
                             Cargando proyectos...
@@ -90,7 +101,7 @@
                 </section>
 
                 <!-- PANEL CXP -->
-                <section id="panel-cxp" class="hidden">
+                <section id="panel-cxp" class="<?php echo (!$canViewCxp || $canViewCxc) ? 'hidden' : ''; ?>">
                     <div id="lista-cxp" class="space-y-4">
                         <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 text-center text-gray-400 animate-pulse">
                             Cargando proveedores...
@@ -313,7 +324,11 @@
             maximumFractionDigits: 0
         });
 
-        let tabActual = 'cxc';
+        const CAN_VIEW_CXC = <?php echo $canViewCxc ? 'true' : 'false'; ?>;
+        const CAN_VIEW_CXP = <?php echo $canViewCxp ? 'true' : 'false'; ?>;
+        const CAN_REGISTER_CLIENT_PAYMENTS = <?php echo $canRegisterClientPayments ? 'true' : 'false'; ?>;
+        const CAN_REGISTER_PROVIDER_PAYMENTS = <?php echo $canRegisterProviderPayments ? 'true' : 'false'; ?>;
+        let tabActual = CAN_VIEW_CXC ? 'cxc' : 'cxp';
         let cxcData = [];
         let cxpData = [];
         const cacheTareasProveedor = {};
@@ -329,7 +344,11 @@
         });
 
         async function cargarTodoFinanzas() {
-            await Promise.all([cargarResumen(), cargarCXC(), cargarCXP()]);
+            await Promise.all([
+                cargarResumen(),
+                ...(CAN_VIEW_CXC ? [cargarCXC()] : []),
+                ...(CAN_VIEW_CXP ? [cargarCXP()] : [])
+            ]);
         }
 
         // CARGA DE DATOS API
@@ -455,11 +474,11 @@
                                     </div>
                                     
                                     <div class="w-full lg:w-auto flex justify-end">
-                                        ${saldo > 0 ? `
+                                        ${saldo > 0 && CAN_REGISTER_CLIENT_PAYMENTS ? `
                                             <button onclick="abrirModalIngreso(${p.id}, '${String(p.codigo_pry || '').replace(/'/g, "\\'")}', ${saldo})" class="w-full lg:w-auto bg-black hover:bg-gray-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium shadow-md transition-all active:scale-95 flex items-center justify-center gap-2">
                                                 <i class="fa-solid fa-sack-dollar"></i> Ingreso
                                             </button>
-                                        ` : `
+                                        ` : saldo > 0 ? '' : `
                                             <span class="inline-flex w-full lg:w-auto justify-center items-center gap-1 text-[11px] text-green-600 font-bold bg-green-50 px-4 py-2 rounded-lg border border-green-100">
                                                 <i class="fa-solid fa-check-circle"></i> PAGADO
                                             </span>
@@ -556,7 +575,7 @@
                                     </div>
                                 </button>
 
-                                <div class="flex flex-col gap-2 pt-3 lg:pt-0 lg:border-l lg:pl-6 border-gray-100">
+                                ${CAN_REGISTER_PROVIDER_PAYMENTS ? `<div class="flex flex-col gap-2 pt-3 lg:pt-0 lg:border-l lg:pl-6 border-gray-100">
                                     <button onclick="event.stopPropagation(); abrirSlidePago(${p.id}, '${String(p.nombre || '').replace(/'/g, "\\'")}', ${saldoTerminadas})"
                                         class="${saldoTerminadas > 0 ? 'bg-black hover:bg-gray-800 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'} px-5 py-2.5 rounded-lg text-sm font-medium transition-all active:scale-95 flex items-center justify-center gap-2">
                                         <i class="fa-solid fa-${saldoTerminadas > 0 ? 'paper-plane' : 'hand-holding-dollar'}"></i>
@@ -566,7 +585,7 @@
                                         class="bg-white border border-orange-200 text-orange-600 hover:bg-orange-50 px-5 py-2.5 rounded-lg text-sm font-medium transition-all active:scale-95 flex items-center justify-center gap-2">
                                         <i class="fa-solid fa-circle-plus"></i> Cargar Deuda
                                     </button>
-                                </div>
+                                </div>` : ''}
                             </div>
                         </div>
                         <div id="detalle-proveedor-${p.id}" class="hidden border-t border-gray-100 bg-gray-50 p-6">
@@ -778,18 +797,19 @@
 
             if (tab === 'cxc') {
                 pCxc.classList.remove('hidden'); pCxp.classList.add('hidden');
-                tCxc.className = 'border-black text-black whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm';
-                tCxp.className = 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition';
+                if (tCxc) tCxc.className = 'border-black text-black whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm';
+                if (tCxp) tCxp.className = 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition';
             } else {
                 pCxc.classList.add('hidden'); pCxp.classList.remove('hidden');
-                tCxp.className = 'border-black text-black whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm';
-                tCxc.className = 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition';
+                if (tCxp) tCxp.className = 'border-black text-black whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm';
+                if (tCxc) tCxc.className = 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition';
             }
             filtrarVistaActiva();
         }
 
         function filtrarVistaActiva() {
-            if (tabActual === 'cxc') renderCXC(); else renderCXP();
+            if (tabActual === 'cxc' && CAN_VIEW_CXC) renderCXC();
+            if (tabActual === 'cxp' && CAN_VIEW_CXP) renderCXP();
         }
 
         function escapeHTML(str = '') {

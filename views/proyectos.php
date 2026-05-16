@@ -2,6 +2,9 @@
 if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
 require_once __DIR__ . '/../helpers/authz.php';
 $canViewFinancials = can_view_financials();
+$canCreateProyectos = can('proyectos.create');
+$canEditProyectos = can('proyectos.edit');
+$canDeleteProyectos = can('proyectos.delete');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -97,9 +100,11 @@ $canViewFinancials = can_view_financials();
     
     
             <h1 class="text-xl font-bold text-gray-900">Proyectos Vigentes</h1>
+            <?php if ($canCreateProyectos): ?>
             <a href="index.php?action=proyecto_form" class="bg-black hover:bg-gray-800 text-white px-5 py-2.5 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                 <i class="fa-solid fa-plus"></i> Nueva Venta
             </a>
+            <?php endif; ?>
         </header>
 
         <!-- CONTENIDO -->
@@ -141,15 +146,19 @@ $canViewFinancials = can_view_financials();
                     </table>
                 </div>
             </div>
+                <?php if ($canCreateProyectos): ?>
                 <a href="index.php?action=proyecto_form" class="lg:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-black text-white shadow-2xl flex items-center justify-center text-xl">
             <i class="fa-solid fa-plus"></i>
         </a>
+                <?php endif; ?>
         </main>
     </div>
 
     <script>
         let proyectosGlobales =[];
         const CAN_VIEW_FINANCIALS = <?php echo $canViewFinancials ? 'true' : 'false'; ?>;
+        const CAN_EDIT_PROYECTOS = <?php echo $canEditProyectos ? 'true' : 'false'; ?>;
+        const CAN_DELETE_PROYECTOS = <?php echo $canDeleteProyectos ? 'true' : 'false'; ?>;
         const fmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
         document.addEventListener('DOMContentLoaded', cargarProyectos);
@@ -200,8 +209,10 @@ $canViewFinancials = can_view_financials();
 
         // CREAMOS LA FILA Y AGREGAMOS EL EVENTO MEDIANTE JS PARA EVITAR ERRORES DE STRING
         const tr = document.createElement('tr');
-        tr.className = "hover:bg-gray-50 cursor-pointer transition border-b border-gray-50";
-        tr.onclick = function() { window.location.href = `index.php?action=proyecto_form&id=${p.id}`; };
+        tr.className = `hover:bg-gray-50 ${CAN_EDIT_PROYECTOS ? 'cursor-pointer' : ''} transition border-b border-gray-50`;
+        if (CAN_EDIT_PROYECTOS) {
+            tr.onclick = function() { window.location.href = `index.php?action=proyecto_form&id=${p.id}`; };
+        }
         
         tr.innerHTML = `
             <td class="px-6 py-4 font-bold text-gray-900 whitespace-nowrap">${p.codigo_pry || '---'}</td>
@@ -218,7 +229,7 @@ $canViewFinancials = can_view_financials();
             <td class="px-6 py-4 text-right font-bold text-green-600 text-sm whitespace-nowrap">${fmt.format(p.total_abonado || 0)}</td>
             <td class="px-6 py-4 text-right font-bold text-gray-900 text-sm whitespace-nowrap">${fmt.format(p.valor_total_venta || 0)}</td>
             <td class="px-6 py-4 text-right whitespace-nowrap">
-                ${CAN_VIEW_FINANCIALS ? `
+                ${CAN_DELETE_PROYECTOS ? `
                 <button onclick="event.stopPropagation(); confirmarEliminar(${p.id}, '${(p.codigo_pry || '').replace(/'/g,"\\'")}', '${(p.nombre_empresa || p.nombre_cliente || '').replace(/'/g,"\\'")}' )"
                     class="w-8 h-8 rounded-lg border border-red-200 bg-white text-red-400 hover:bg-red-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center transition" title="Eliminar proyecto">
                     <i class="fa-solid fa-trash text-xs"></i>
@@ -231,8 +242,10 @@ $canViewFinancials = can_view_financials();
         if (cards) {
             const card = document.createElement('button');
             card.type = 'button';
-            card.className = 'w-full text-left bg-white rounded-xl border border-gray-200 p-4 shadow-sm';
-            card.onclick = function() { window.location.href = `index.php?action=proyecto_form&id=${p.id}`; };
+            card.className = `w-full text-left bg-white rounded-xl border border-gray-200 p-4 shadow-sm ${CAN_EDIT_PROYECTOS ? '' : 'cursor-default'}`;
+            if (CAN_EDIT_PROYECTOS) {
+                card.onclick = function() { window.location.href = `index.php?action=proyecto_form&id=${p.id}`; };
+            }
             card.innerHTML = `
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex-1 min-w-0">
@@ -242,7 +255,7 @@ $canViewFinancials = can_view_financials();
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="inline-flex items-center px-2 py-1 rounded-full text-[10px] font-bold uppercase ${estadoClass}">${p.estado_global || '---'}</span>
-                        ${CAN_VIEW_FINANCIALS ? `<button onclick="event.stopPropagation(); confirmarEliminar(${p.id}, '${(p.codigo_pry || '').replace(/'/g,"\\'")}', '${(p.nombre_empresa || p.nombre_cliente || '').replace(/'/g,"\\'")}' )"
+                        ${CAN_DELETE_PROYECTOS ? `<button onclick="event.stopPropagation(); confirmarEliminar(${p.id}, '${(p.codigo_pry || '').replace(/'/g,"\\'")}', '${(p.nombre_empresa || p.nombre_cliente || '').replace(/'/g,"\\'")}' )"
                             class="w-8 h-8 rounded-lg border border-red-200 bg-white text-red-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center transition shrink-0">
                             <i class="fa-solid fa-trash text-xs"></i>
                         </button>` : ''}

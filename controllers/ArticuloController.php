@@ -5,9 +5,12 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../helpers/authz.php';
 
 if (!isset($_SESSION['usuario_id'])) { header('Location: ../index.php'); exit; }
-if (is_sales_role()) { deny_json(); }
 
 $action = isset($_GET['op']) ? $_GET['op'] : 'listar';
+
+if (in_array($action, ['listar', 'obtener', 'categorias_sugeridas'], true)) {
+    require_permission('articulos.view', 'json');
+}
 
 // 1. LISTAR ARTÍCULOS
 if ($action == 'listar') {
@@ -47,6 +50,7 @@ if ($action == 'obtener') {
 
 // 4. GUARDAR O ACTUALIZAR
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && ($action == 'guardar' || $action == 'actualizar')) {
+    require_permission($action == 'guardar' ? 'articulos.create' : 'articulos.edit', 'json');
     if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) { http_response_code(403); die(json_encode(['status'=>'error','message'=>'Invalid CSRF token'])); }
 
     $id = $_POST['id'] ?? null;

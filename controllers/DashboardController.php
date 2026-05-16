@@ -13,6 +13,7 @@ if (!isset($_SESSION['usuario_id'])) {
     echo json_encode(['status' => 'error', 'message' => 'No autorizado']);
     exit;
 }
+require_permission('dashboard.view', 'json');
 
 $action = $_GET['op'] ?? 'resumen_general';
 
@@ -21,9 +22,7 @@ function normalizar_numero($valor) {
 }
 
 if ($action === 'resumen_general') {
-    if (is_sales_role()) {
-        deny_json();
-    }
+    require_permission('finanzas.view', 'json');
 
     try {
         $primerDiaMes = date('Y-m-01');

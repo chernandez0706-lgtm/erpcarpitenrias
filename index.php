@@ -26,59 +26,80 @@ switch ($action) {
         break;
 
     case 'dashboard':
-    
         if (!isset($_SESSION['usuario_id'])) {
             header('Location: index.php');
-            
-            
             exit;
-            
         }
+        require_permission('dashboard.view', 'page');
         require_once 'views/dashboard.php';
         break;
-        case 'clientes':
-        if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
-        require_once 'views/clientes.php';
-        break;
-       
     case 'clientes':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        require_permission('clientes.view', 'page');
         require_once 'views/clientes.php';
+        break;
+
+    case 'perfiles':
+        if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        require_permission('perfiles.view', 'page');
+        require_once 'views/perfiles.php';
+        break;
+
+    case 'perfil_listar':
+        $_GET['op'] = 'listar';
+        require_once 'controllers/PerfilController.php';
+        break;
+
+    case 'perfil_obtener':
+        $_GET['op'] = 'obtener';
+        require_once 'controllers/PerfilController.php';
+        break;
+
+    case 'perfil_guardar':
+        $_GET['op'] = 'guardar';
+        require_once 'controllers/PerfilController.php';
+        break;
+
+    case 'perfil_permisos':
+        $_GET['op'] = 'permisos';
+        require_once 'controllers/PerfilController.php';
         break;
 
   
     case 'proveedores':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
-        if (is_sales_role()) { deny_page(); }
+        require_permission('proveedores.view', 'page');
         require_once 'views/proveedores.php';
         break;
  
-        case 'usuarios':
+    case 'usuarios':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
-        if (is_sales_role()) { deny_page(); }
+        require_permission('usuarios.view', 'page');
         require_once 'views/usuarios.php';
         break;
         
         
     case 'articulos':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
-        if (is_sales_role()) { deny_page(); }
+        require_permission('articulos.view', 'page');
         require_once 'views/articulos.php';
         break;
      case 'proyectos':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        require_permission('proyectos.view', 'page');
         require_once 'views/proyectos.php';
         break;
        
     case 'proyecto_form':
         if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        require_permission(isset($_GET['id']) && $_GET['id'] !== '' ? 'proyectos.edit' : 'proyectos.create', 'page');
         require_once 'views/proyecto_form.php';
         break;
-        case 'finanzas':
-    if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
-    if (is_sales_role()) { deny_page(); }
-    require_once 'views/finanzas.php';
-    break;
+    case 'finanzas':
+        if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        require_permission('finanzas.view', 'page');
+        require_once 'views/finanzas.php';
+        break;
     
     default:
         require_once 'views/login.php';

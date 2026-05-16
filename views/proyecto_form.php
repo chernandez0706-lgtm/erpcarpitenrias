@@ -1,7 +1,9 @@
 <?php
 if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
 require_once __DIR__ . '/../helpers/authz.php';
-$canViewFinancials = can_view_financials();
+$canViewFinancials = can('proyectos.costs.view');
+$canCreateClientes = can('clientes.create');
+$canEditClientes = can('clientes.edit');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -79,18 +81,22 @@ $canViewFinancials = can_view_financials();
                                           <input id="cliente_buscador" list="lista-clientes-proyecto" autocomplete="off" placeholder="Cargando clientes..." class="w-full border border-gray-300 rounded p-2 text-sm bg-gray-50 focus:ring-1 focus:ring-black focus:border-black outline-none">
                                           <datalist id="lista-clientes-proyecto"></datalist>
                                       </div>
+                                      <?php if ($canEditClientes): ?>
                                       <button type="button" id="btn-editar-cliente" onclick="abrirModalEditarCliente()" class="hidden shrink-0 bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded text-sm hover:bg-gray-50 transition min-w-11 items-center justify-center" title="Editar Cliente">
                                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                              <path d="M12 20h9" />
                                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
                                          </svg>
-                                     </button>
-                                      <button type="button" onclick="abrirModalCliente()" class="shrink-0 bg-black text-white px-3 py-2 rounded text-sm hover:bg-gray-800 transition min-w-11 flex items-center justify-center" title="Crear Nuevo Cliente">
+                                      </button>
+                                      <?php endif; ?>
+                                      <?php if ($canCreateClientes): ?>
+                                       <button type="button" onclick="abrirModalCliente()" class="shrink-0 bg-black text-white px-3 py-2 rounded text-sm hover:bg-gray-800 transition min-w-11 flex items-center justify-center" title="Crear Nuevo Cliente">
                                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                              <path d="M12 5v14" />
                                              <path d="M5 12h14" />
                                          </svg>
-                                     </button>
+                                      </button>
+                                      <?php endif; ?>
                                  </div>
                              </div>
                             

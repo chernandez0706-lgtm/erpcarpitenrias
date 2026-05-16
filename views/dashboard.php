@@ -5,6 +5,9 @@ if (!isset($_SESSION['usuario_id'])) {
 }
 require_once __DIR__ . '/../helpers/authz.php';
 $canViewFinancials = can_view_financials();
+$canCreateProyectos = can('proyectos.create');
+$canViewProveedores = can('proveedores.view');
+$canViewArticulos = can('articulos.view');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -47,13 +50,17 @@ $canViewFinancials = can_view_financials();
                     <p class="text-sm text-gray-500 mt-1"><?php echo $canViewFinancials ? 'Resumen general de operaciones, alertas y estado financiero.' : 'Alertas operativas de proyectos, tareas y artículos pendientes.'; ?></p>
                 </div>
                 <div class="mt-2 md:mt-0 flex flex-wrap gap-3">
+                    <?php if ($canCreateProyectos): ?>
                     <a href="index.php?action=proyecto_form" class="bg-black hover:bg-gray-800 text-white px-4 py-2 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-plus"></i> Nuevo Proyecto
                     </a>
-                    <?php if ($canViewFinancials): ?>
+                    <?php endif; ?>
+                    <?php if ($canViewProveedores): ?>
                     <a href="index.php?action=proveedores" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-truck"></i> Nuevo Proveedor
                     </a>
+                    <?php endif; ?>
+                    <?php if ($canViewArticulos): ?>
                     <a href="index.php?action=articulos" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-md text-sm font-medium transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-couch"></i> Nuevo Artículo
                     </a>

@@ -8,6 +8,10 @@ if (!isset($_SESSION['usuario_id'])) { header('Location: ../index.php'); exit; }
 
 $action = isset($_GET['op']) ? $_GET['op'] : 'listar';
 
+if (in_array($action, ['listar', 'obtener', 'sugerencias'], true)) {
+    require_permission('proveedores.view', 'json');
+}
+
 // 1. LISTAR PROVEEDORES CON SUS TAREAS
 if ($action == 'listar') {
     try {
@@ -65,7 +69,7 @@ if ($action == 'sugerencias') {
 
 // 4. GUARDAR O ACTUALIZAR PROVEEDOR
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && ($action == 'guardar' || $action == 'actualizar')) {
-    if (is_sales_role()) { deny_json(); }
+    require_permission($action == 'guardar' ? 'proveedores.create' : 'proveedores.edit', 'json');
     if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) { http_response_code(403); die(json_encode(['status'=>'error','message'=>'Invalid CSRF token'])); }
 
     $id = $_POST['id'] ?? null; // Solo para actualización

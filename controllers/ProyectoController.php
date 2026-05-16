@@ -41,13 +41,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['usuario_id'])) {
 }
 
 header('Content-Type: application/json');
-$canViewFinancials = can_view_financials();
+$canViewProjectCosts = can('proyectos.costs.view');
 
 // ---------------------------------------------------------
 // ELIMINAR PROYECTO
 // ---------------------------------------------------------
 if ($action == 'eliminar' && $_SERVER['REQUEST_METHOD'] == 'POST') {
-    if (is_sales_role()) { deny_json(); }
+    require_permission('proyectos.delete', 'json');
 
     $id = intval($_POST['proyecto_id'] ?? 0);
     if ($id <= 0) {
@@ -73,13 +73,14 @@ if ($action == 'eliminar' && $_SERVER['REQUEST_METHOD'] == 'POST') {
 // A. CARGAR DATOS PARA EL FORMULARIO
 // ---------------------------------------------------------
 if ($action == 'datos_formulario') {
+    require_permission('proyectos.view', 'json');
     try {
         // Traer Clientes
         $stmtC = $pdo->query("SELECT id, nombre_completo, nombre_empresa FROM clientes ORDER BY nombre_completo ASC");
         $clientes = $stmtC->fetchAll(PDO::FETCH_ASSOC);
 
         // Traer Catálogo
-        $sqlArticulos = $canViewFinancials
+        $sqlArticulos = $canViewProjectCosts
             ? "SELECT id, nombre, precio_sugerido, costo, stock_actual, maneja_inventario FROM articulos_catalogo ORDER BY nombre ASC"
             : "SELECT id, nombre, precio_sugerido, 0 AS costo, stock_actual, maneja_inventario FROM articulos_catalogo ORDER BY nombre ASC";
         $stmtA = $pdo->query($sqlArticulos);
@@ -96,6 +97,7 @@ if ($action == 'datos_formulario') {
 // B. CREAR CLIENTE R09PIDO (Desde el popup)
 // ---------------------------------------------------------
 if ($action == 'guardar_cliente_rapido' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    require_permission('clientes.create', 'json');
     try {
         $nombre = trim($_POST['nombre']);
         $doc = trim($_POST['documento']);
@@ -115,6 +117,7 @@ if ($action == 'guardar_cliente_rapido' && $_SERVER['REQUEST_METHOD'] == 'POST')
 
 // 1. LISTAR PROYECTOS (Para la pantalla principal)
 if ($action == 'listar') {
+    require_permission('proyectos.view', 'json');
     try {
         $sql = "SELECT p.*, c.nombre_completo as nombre_cliente, c.nombre_empresa,
                 (SELECT SUM(monto) FROM proyecto_abonos WHERE proyecto_id = p.id) as total_abonado
@@ -138,6 +141,7 @@ if ($action == 'listar') {
 
 // 3. OBTENER DETALLE COMPLETO (Para Editar y para el Slide-over)
 if ($action == 'obtener_detalle') {
+    require_permission('proyectos.view', 'json');
     $id = $_GET['id'];
     try {
         // Traer Proyecto
@@ -158,14 +162,14 @@ if ($action == 'obtener_detalle') {
         // Traer Tareas por Producto (Con nombre de proveedor)
         foreach ($proyecto['detalles'] as &$detalle) {
             $detalle['imagenes'] = !empty($detalle['imagenes']) ? json_decode($detalle['imagenes'], true) : [];
-            if (!$canViewFinancials) {
+            if (!$canViewProjectCosts) {
                 $detalle['costo_unitario'] = 0;
             }
             
             $stmtT = $pdo->prepare("SELECT t.*, pr.nombre as nombre_proveedor FROM producto_tareas t JOIN proveedores pr ON t.proveedor_id = pr.id WHERE t.producto_id = ?");
             $stmtT->execute([$detalle['id']]);
             $detalle['tareas'] = $stmtT->fetchAll(PDO::FETCH_ASSOC);
-            if (!$canViewFinancials) {
+            if (!$canViewProjectCosts) {
                 foreach ($detalle['tareas'] as &$tarea) {
                     $tarea['costo_fabricacion'] = 0;
                 }
@@ -297,15 +301,16 @@ if ($action == 'obtener_comprobante') {
 if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
     try {
         $data = json_decode($_POST['data'], true);
+        $proyecto_id = $data['id'] ?? null;
+        require_permission($proyecto_id ? 'proyectos.edit' : 'proyectos.create', 'json');
         
         // Empezamos la transaccin: Si algo falla, no se guarda nada
         $pdo->beginTransaction();
 
-        $proyecto_id = $data['id'] ?? null;
         $costosProductosExistentes = [];
         $costosTareasExistentes = [];
 
-        if (!$canViewFinancials && $proyecto_id) {
+        if (!$canViewProjectCosts && $proyecto_id) {
             $stmtCostosProd = $pdo->prepare("SELECT id, nombre_producto, cantidad, precio_unitario, costo_unitario FROM proyecto_productos WHERE proyecto_id = ?");
             $stmtCostosProd->execute([$proyecto_id]);
             foreach ($stmtCostosProd->fetchAll(PDO::FETCH_ASSOC) as $prodExistente) {
@@ -414,7 +419,7 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
             $sub = $prod['cantidad'] * $prod['precio'];
             $costoUnitario = $prod['costo'] ?? 0;
 
-            if (!$canViewFinancials) {
+            if (!$canViewProjectCosts) {
                 $productoKey = strtolower(trim($prod['nombre'] ?? '')) . '|' . (float)$prod['cantidad'] . '|' . (float)$prod['precio'];
                 $costoUnitario = $costosProductosExistentes[$productoKey] ?? 0;
                 if ($art_id) {
@@ -449,7 +454,7 @@ $stmtProd->execute([
                 // Si el proveedor viene vaco (no seleccion), lo saltamos
                 if (empty($t['proveedor_id'])) continue; 
 
-                if ($canViewFinancials) {
+                if ($canViewProjectCosts) {
                     $costoTarea = $t['costo'] ?? 0;
                 } else {
                     $tareaKey = $productoKey . '|' . (int)$t['proveedor_id'] . '|' . strtolower(trim($t['nombre'] ?? '')) . '|' . ($t['fecha'] ?? '') . '|' . ($t['estado'] ?? '');
@@ -486,6 +491,7 @@ $stmtProd->execute([
 // D. SUBIR IMÁGENES TEMPORALES
 // ---------------------------------------------------------
 if ($action == 'subir_imagenes_temp' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    if (!can('proyectos.create') && !can('proyectos.edit')) { deny_json(); }
     try {
         $urls = [];
         $dir = __DIR__ . '/../uploads/proyectos/';

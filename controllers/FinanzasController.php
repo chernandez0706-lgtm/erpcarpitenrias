@@ -13,15 +13,14 @@ if (!isset($_SESSION['usuario_id'])) {
     exit;
 }
 
-if (is_sales_role()) {
-    deny_json();
-}
+require_permission('finanzas.view', 'json');
 
 header('Content-Type: application/json');
 $action = $_GET['op'] ?? 'resumen';
 
 // RESUMEN GENERAL
 if ($action == 'resumen') {
+    require_permission('finanzas.view', 'json');
     try {
         // Total por cobrar clientes
         $sqlCxc = "
@@ -106,6 +105,7 @@ if ($action == 'resumen') {
 
 // LISTAR CXC
 if ($action == 'listar_cxc') {
+    require_permission('finanzas.cxc.view', 'json');
     try {
         $sql = "
             SELECT 
@@ -144,6 +144,7 @@ if ($action == 'listar_cxc') {
 
 // LISTAR CXP
 if ($action == 'listar_cxp') {
+    require_permission('finanzas.cxp.view', 'json');
     try {
         $sql = "
             SELECT
@@ -202,6 +203,7 @@ if ($action == 'listar_cxp') {
 }
 
 if ($action == 'listar_tareas_proveedor') {
+    require_permission('finanzas.cxp.view', 'json');
     try {
         $proveedor_id = (int)($_GET['proveedor_id'] ?? 0);
 
@@ -245,6 +247,7 @@ if ($action == 'listar_tareas_proveedor') {
 }
 
 if ($action == 'registrar_deuda_externa' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    require_permission('finanzas.payments.register_provider', 'json');
     try {
         $proveedor_id = (int)($_POST['proveedor_id'] ?? 0);
         $concepto     = trim($_POST['concepto'] ?? '');
@@ -269,6 +272,7 @@ if ($action == 'registrar_deuda_externa' && $_SERVER['REQUEST_METHOD'] == 'POST'
 }
 
 if ($action == 'registrar_pago_proveedor' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    require_permission('finanzas.payments.register_provider', 'json');
     try {
         $proveedor_id = $_POST['proveedor_id'] ?? null;
         $monto = $_POST['monto'] ?? 0;
@@ -322,6 +326,7 @@ if ($action == 'registrar_pago_proveedor' && $_SERVER['REQUEST_METHOD'] == 'POST
 }
 
 if ($action == 'detalle_proyecto_cxc') {
+    require_permission('finanzas.cxc.view', 'json');
     try {
         $proyecto_id = (int)($_GET['proyecto_id'] ?? 0);
         if ($proyecto_id <= 0) {
@@ -348,6 +353,7 @@ if ($action == 'detalle_proyecto_cxc') {
 }
 
 if ($action == 'registrar_ingreso' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    require_permission('finanzas.payments.register', 'json');
     try {
         $proyecto_id = $_POST['proyecto_id'] ?? null;
         $monto = (float)($_POST['monto'] ?? 0);
@@ -387,6 +393,7 @@ if ($action == 'registrar_ingreso' && $_SERVER['REQUEST_METHOD'] == 'POST') {
 }
 
 if ($action == 'detalle_proveedor') {
+    require_permission('finanzas.cxp.view', 'json');
     try {
         $proveedor_id = $_GET['proveedor_id'] ?? null;
 

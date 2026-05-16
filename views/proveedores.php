@@ -1,4 +1,9 @@
-<?php if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; } ?>
+<?php
+if(!isset($_SESSION['usuario_id'])) { echo "<script>window.location.href='index.php';</script>"; exit; }
+require_once __DIR__ . '/../helpers/authz.php';
+$canCreateProveedores = can('proveedores.create');
+$canEditProveedores = can('proveedores.edit');
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -79,9 +84,11 @@
                         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><i class="fa-solid fa-magnifying-glass"></i></span>
                         <input type="text" id="filtro-nombre" onkeyup="cargarProveedores()" placeholder="Buscar por nombre..." class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-1 focus:ring-black focus:border-black">
                     </div>
+                    <?php if ($canCreateProveedores): ?>
                     <button onclick="abrirModalCrear()" class="bg-black text-white px-4 py-2 rounded-lg text-sm font-medium shadow-md hover:bg-gray-800 transition flex items-center gap-2 flex-shrink-0">
                         <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">Nuevo Proveedor</span>
                     </button>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -174,6 +181,7 @@
     <script>
         let tareas = []; // Array para guardar los tags
         let allProveedores = []; // Para el filtro de búsqueda
+        const CAN_EDIT_PROVEEDORES = <?php echo $canEditProveedores ? 'true' : 'false'; ?>;
 
         document.addEventListener('DOMContentLoaded', () => {
             cargarProveedores(); // Carga inicial
@@ -336,7 +344,7 @@
                             <p class="text-xs text-gray-400">${prov.ciudad}</p>
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="abrirModalEditar(${prov.id})" class="text-blue-500 hover:text-blue-700 transition"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
+                            ${CAN_EDIT_PROVEEDORES ? `<button onclick="abrirModalEditar(${prov.id})" class="text-blue-500 hover:text-blue-700 transition"><i class="fa-solid fa-pen-to-square"></i> Editar</button>` : ''}
                         </td>
                     </tr>
                 `;

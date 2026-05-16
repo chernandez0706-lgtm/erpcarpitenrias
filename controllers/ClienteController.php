@@ -2,6 +2,7 @@
 // controllers/ClienteController.php
 if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/authz.php';
 
 // Verificar sesión
 if (!isset($_SESSION['usuario_id'])) {
@@ -13,6 +14,7 @@ $action = isset($_GET['op']) ? $_GET['op'] : 'listar';
 
 // 1. LISTAR CLIENTES (Para llenar la tabla)
 if ($action == 'listar') {
+    require_permission('clientes.view', 'json');
     try {
         $stmt = $pdo->query("SELECT * FROM clientes ORDER BY id DESC");
         $clientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -26,6 +28,7 @@ if ($action == 'listar') {
 
 // 2. OBTENER UN CLIENTE (Para editar)
 if ($action == 'obtener') {
+    require_permission('clientes.view', 'json');
     $id = $_GET['id'];
     $stmt = $pdo->prepare("SELECT * FROM clientes WHERE id = ?");
     $stmt->execute([$id]);
@@ -35,6 +38,7 @@ if ($action == 'obtener') {
 
 // 3. GUARDAR O ACTUALIZAR
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && ($action == 'guardar' || $action == 'actualizar')) {
+    require_permission($action == 'guardar' ? 'clientes.create' : 'clientes.edit', 'json');
     if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_token'] ?? '')) { http_response_code(403); die(json_encode(['status'=>'error','message'=>'Invalid CSRF token'])); }
 
     $esAjax = isset($_POST['ajax']) && $_POST['ajax'] == '1';
