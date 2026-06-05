@@ -308,7 +308,7 @@ $canViewArticulos = can('articulos.view');
 
             document.getElementById('kpi-cxc').textContent = fmtMoney.format(d.total_por_cobrar || 0);
             document.getElementById('kpi-cxp').textContent = fmtMoney.format(d.total_por_pagar || 0);
-            document.getElementById('kpi-cxp-detalle').textContent = `Terminadas: ${fmtMoney.format(d.saldo_tareas_terminadas || 0)} | Por terminar: ${fmtMoney.format(d.saldo_tareas_por_terminar || 0)}`;
+            document.getElementById('kpi-cxp-detalle').textContent = `Exigible: ${fmtMoney.format(d.saldo_tareas_terminadas || 0)} | Por terminar: ${fmtMoney.format(d.saldo_tareas_por_terminar || 0)}`;
         }
 
         async function loadProyectosPorVencer() {

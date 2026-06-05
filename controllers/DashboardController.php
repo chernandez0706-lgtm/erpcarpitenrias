@@ -73,7 +73,7 @@ if ($action === 'resumen_general') {
         $totalPagadoProv = normalizar_numero($stmtPagadoProv->fetchColumn());
 
         $saldoTerminadas = max($totalTerminadas - $totalPagadoProv, 0);
-        $totalCxp = $saldoTerminadas + $totalPorTerminar;
+        $totalCxp = $saldoTerminadas;
 
         echo json_encode([
             'status' => 'success',
