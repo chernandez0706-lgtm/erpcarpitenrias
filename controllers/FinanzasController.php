@@ -18,6 +18,16 @@ require_permission('finanzas.view', 'json');
 header('Content-Type: application/json');
 $action = $_GET['op'] ?? 'resumen';
 
+function validar_csrf_finanzas()
+{
+    $csrf_recibido = $_POST['csrf_token'] ?? '';
+    if (empty($csrf_recibido) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrf_recibido)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Token CSRF inválido.']);
+        exit;
+    }
+}
+
 // RESUMEN GENERAL
 if ($action == 'resumen') {
     require_permission('finanzas.view', 'json');
@@ -321,6 +331,78 @@ if ($action == 'registrar_pago_proveedor' && $_SERVER['REQUEST_METHOD'] == 'POST
             'status' => 'error',
             'message' => $e->getMessage()
         ]);
+    }
+    exit;
+}
+
+if ($action == 'eliminar_pago_proveedor' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    require_permission('finanzas.payments.register_provider', 'json');
+    validar_csrf_finanzas();
+
+    try {
+        $pago_id_raw = $_POST['pago_id'] ?? '';
+        $proveedor_id_raw = $_POST['proveedor_id'] ?? '';
+
+        if (!ctype_digit((string)$pago_id_raw) || (int)$pago_id_raw <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Pago no válido.']);
+            exit;
+        }
+
+        if (!ctype_digit((string)$proveedor_id_raw) || (int)$proveedor_id_raw <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Proveedor no válido.']);
+            exit;
+        }
+
+        $pago_id = (int)$pago_id_raw;
+        $proveedor_id = (int)$proveedor_id_raw;
+
+        $stmt = $pdo->prepare("DELETE FROM proveedor_pagos WHERE id = ? AND proveedor_id = ?");
+        $stmt->execute([$pago_id, $proveedor_id]);
+
+        if ($stmt->rowCount() === 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Pago no encontrado.']);
+            exit;
+        }
+
+        echo json_encode(['status' => 'success', 'message' => 'Pago eliminado correctamente.']);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => 'No se pudo eliminar el pago.']);
+    }
+    exit;
+}
+
+if ($action == 'eliminar_deuda_externa' && $_SERVER['REQUEST_METHOD'] == 'POST') {
+    require_permission('finanzas.payments.register_provider', 'json');
+    validar_csrf_finanzas();
+
+    try {
+        $deuda_id_raw = $_POST['deuda_id'] ?? '';
+        $proveedor_id_raw = $_POST['proveedor_id'] ?? '';
+
+        if (!ctype_digit((string)$deuda_id_raw) || (int)$deuda_id_raw <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Deuda no válida.']);
+            exit;
+        }
+
+        if (!ctype_digit((string)$proveedor_id_raw) || (int)$proveedor_id_raw <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Proveedor no válido.']);
+            exit;
+        }
+
+        $deuda_id = (int)$deuda_id_raw;
+        $proveedor_id = (int)$proveedor_id_raw;
+
+        $stmt = $pdo->prepare("DELETE FROM proveedor_deudas_externas WHERE id = ? AND proveedor_id = ?");
+        $stmt->execute([$deuda_id, $proveedor_id]);
+
+        if ($stmt->rowCount() === 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Deuda no encontrada.']);
+            exit;
+        }
+
+        echo json_encode(['status' => 'success', 'message' => 'Deuda eliminada correctamente.']);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => 'No se pudo eliminar la deuda.']);
     }
     exit;
 }

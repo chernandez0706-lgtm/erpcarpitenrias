@@ -721,7 +721,14 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                                     <p class="text-sm font-bold text-gray-900">${escapeHTML(de.concepto)}</p>
                                     <p class="text-[10px] text-gray-500 uppercase font-bold mt-0.5">${de.fecha}</p>
                                 </div>
-                                <span class="text-sm font-bold text-orange-700 font-mono whitespace-nowrap">${fmt.format(de.monto)}</span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-bold text-orange-700 font-mono whitespace-nowrap">${fmt.format(de.monto)}</span>
+                                    ${CAN_REGISTER_PROVIDER_PAYMENTS ? `
+                                        <button type="button" onclick="eliminarDeudaExterna(${de.id}, ${proveedorId})" class="w-8 h-8 rounded-full bg-white border border-orange-200 text-orange-500 hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition" title="Eliminar deuda externa">
+                                            <i class="fa-solid fa-trash-can text-xs"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
                             </div>
                         `;
                     });
@@ -734,11 +741,18 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                             <div class="bg-white border border-gray-100 rounded-lg p-3 shadow-sm flex items-start justify-between gap-4">
                                 <div>
                                     <p class="text-sm font-bold text-gray-900">${fmt.format(pg.monto || 0)}</p>
-                                    <p class="text-[10px] text-gray-500 uppercase font-bold mt-0.5">${pg.fecha_pago || ''} • ${pg.metodo_pago || 'SIN MÉTODO'}</p>
-                                    ${pg.referencia ? `<p class="text-[10px] text-gray-400 mt-1 italic">Ref: ${pg.referencia}</p>` : ''}
+                                    <p class="text-[10px] text-gray-500 uppercase font-bold mt-0.5">${pg.fecha_pago || ''} • ${escapeHTML(pg.metodo_pago || 'SIN MÉTODO')}</p>
+                                    ${pg.referencia ? `<p class="text-[10px] text-gray-400 mt-1 italic">Ref: ${escapeHTML(pg.referencia)}</p>` : ''}
                                 </div>
-                                <div class="w-8 h-8 rounded-full bg-green-50 flex items-center justify-center text-green-500 text-xs">
-                                    <i class="fa-solid fa-check"></i>
+                                <div class="flex items-center gap-2">
+                                    ${CAN_REGISTER_PROVIDER_PAYMENTS ? `
+                                        <button type="button" onclick="eliminarPagoProveedor(${pg.id}, ${proveedorId})" class="w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-400 hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition" title="Eliminar pago">
+                                            <i class="fa-solid fa-trash-can text-xs"></i>
+                                        </button>
+                                    ` : ''}
+                                    <div class="w-8 h-8 rounded-full bg-green-50 flex items-center justify-center text-green-500 text-xs">
+                                        <i class="fa-solid fa-check"></i>
+                                    </div>
                                 </div>
                             </div>
                         `;
@@ -784,6 +798,60 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             } finally {
                 btn.disabled = false;
                 btn.innerText = 'Guardar Pago';
+            }
+        }
+
+        async function eliminarPagoProveedor(pagoId, proveedorId) {
+            if (!confirm('¿Eliminar este pago del proveedor? Esta acción no se puede deshacer.')) return;
+
+            const formData = new FormData();
+            formData.append('pago_id', pagoId);
+            formData.append('proveedor_id', proveedorId);
+            formData.append('csrf_token', window.csrfToken);
+
+            try {
+                const res = await fetch('controllers/FinanzasController.php?op=eliminar_pago_proveedor', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    const nombre = document.getElementById('slide-proveedor-nombre').innerText;
+                    await cargarTodoFinanzas();
+                    await abrirSlidePago(proveedorId, nombre, 0);
+                } else {
+                    alert(data.message || 'No se pudo eliminar el pago.');
+                }
+            } catch (err) {
+                alert('Error de conexión al servidor');
+            }
+        }
+
+        async function eliminarDeudaExterna(deudaId, proveedorId) {
+            if (!confirm('¿Eliminar esta deuda externa? Esta acción no se puede deshacer.')) return;
+
+            const formData = new FormData();
+            formData.append('deuda_id', deudaId);
+            formData.append('proveedor_id', proveedorId);
+            formData.append('csrf_token', window.csrfToken);
+
+            try {
+                const res = await fetch('controllers/FinanzasController.php?op=eliminar_deuda_externa', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    const nombre = document.getElementById('slide-proveedor-nombre').innerText;
+                    await cargarTodoFinanzas();
+                    await abrirSlidePago(proveedorId, nombre, 0);
+                } else {
+                    alert(data.message || 'No se pudo eliminar la deuda.');
+                }
+            } catch (err) {
+                alert('Error de conexión al servidor');
             }
         }
 
