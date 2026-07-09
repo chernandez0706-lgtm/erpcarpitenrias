@@ -69,27 +69,33 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                 </div>
 
                 <!-- PESTAÑAS -->
-                <div class="border-b border-gray-200 mb-6 flex justify-between items-end">
-                    <nav class="-mb-px flex gap-8">
+                <div class="border-b border-gray-200 mb-6 flex flex-wrap items-end justify-between gap-3">
+                    <nav class="-mb-px flex gap-4 sm:gap-8">
                         <?php if ($canViewCxc): ?>
                         <button onclick="cambiarTab('cxc')" id="tab-cxc" class="border-black text-black whitespace-nowrap pb-4 px-1 border-b-2 font-bold text-sm">
-                            Cuentas por Cobrar (CxC)
+                            <span class="hidden sm:inline">Cuentas por Cobrar (CxC)</span>
+                            <span class="sm:hidden">Por Cobrar</span>
                         </button>
                         <?php endif; ?>
                         <?php if ($canViewCxp): ?>
                         <button onclick="cambiarTab('cxp')" id="tab-cxp" class="border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition">
-                            Cuentas por Pagar (CxP)
+                            <span class="hidden sm:inline">Cuentas por Pagar (CxP)</span>
+                            <span class="sm:hidden">Por Pagar</span>
                         </button>
                         <?php endif; ?>
                     </nav>
 
-                    <div class="pb-2 hidden sm:block">
-                        <div class="relative">
-                            <span class="absolute left-3 top-1.5 text-gray-400 text-sm"><i class="fa-solid fa-magnifying-glass"></i></span>
-                            <input id="buscador-finanzas" onkeyup="filtrarVistaActiva()" type="text" placeholder="Buscar..." class="border border-gray-300 rounded-full pl-9 pr-3 py-1.5 text-sm focus:outline-none focus:border-black focus:ring-1 focus:ring-black">
-                        </div>
+                    <div class="pb-2 flex items-center gap-2">
+                        <button id="btn-filtros" onclick="abrirFiltros()" class="border border-gray-300 rounded-full px-3 py-1.5 text-sm hover:border-black hover:bg-gray-50 transition flex items-center gap-2">
+                            <i class="fa-solid fa-filter text-gray-500"></i>
+                            <span class="text-gray-700">Filtros</span>
+                            <span id="filtros-badge" class="hidden bg-black text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full"></span>
+                        </button>
                     </div>
                 </div>
+
+                <!-- CHIPS DE FILTROS ACTIVOS -->
+                <div id="filtros-activos" class="hidden mb-4 flex items-center gap-2 flex-wrap text-sm"></div>
 
                 <!-- PANEL CXC -->
                 <section id="panel-cxc" class="<?php echo $canViewCxc ? '' : 'hidden'; ?>">
@@ -99,6 +105,70 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                         </div>
                     </div>
                 </section>
+
+                <!-- BOTTOM-SHEET / MODAL DE FILTROS -->
+                <div id="filtros-overlay" onclick="cerrarFiltros()" class="fixed inset-0 bg-black/40 z-40 hidden transition-opacity"></div>
+                <div id="filtros-sheet" class="fixed z-50 bg-white shadow-2xl max-h-[85vh] overflow-y-auto transition-all duration-300 hidden
+                    inset-x-0 bottom-0 rounded-t-2xl translate-y-full
+                    sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:w-full sm:max-w-md sm:rounded-2xl
+                    sm:opacity-0 sm:pointer-events-none
+                ">
+                    <div class="p-6">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-lg font-bold text-gray-900">Filtros</h3>
+                            <div class="flex items-center gap-3">
+                                <button onclick="limpiarFiltros()" class="text-xs text-gray-400 hover:text-black underline">Limpiar</button>
+                                <button onclick="cerrarFiltros()" class="text-gray-400 hover:text-black p-2 -mr-2" aria-label="Cerrar filtros">
+                                    <i class="fa-solid fa-xmark text-xl"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- CONTENIDO PARA CXC -->
+                        <div id="filtros-cxc-content" class="space-y-5 hidden">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Buscar por cliente</label>
+                                <div class="relative">
+                                    <span class="absolute left-3 top-2.5 text-gray-400"><i class="fa-solid fa-magnifying-glass"></i></span>
+                                    <input id="filtro-cxc-q" type="text" placeholder="Nombre del cliente..." class="w-full border border-gray-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-black focus:ring-1 focus:ring-black">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Estado del proyecto</label>
+                                <div class="flex flex-wrap gap-2" id="filtro-cxc-estado-group">
+                                    <button type="button" data-estado="" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Todos</button>
+                                    <button type="button" data-estado="POR INICIAR" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Por Iniciar</button>
+                                    <button type="button" data-estado="EN PRODUCCION" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">En Producción</button>
+                                    <button type="button" data-estado="TERMINADO" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Terminado</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CONTENIDO PARA CXP -->
+                        <div id="filtros-cxp-content" class="space-y-5 hidden">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Buscar por proveedor</label>
+                                <div class="relative">
+                                    <span class="absolute left-3 top-2.5 text-gray-400"><i class="fa-solid fa-magnifying-glass"></i></span>
+                                    <input id="filtro-cxp-q" type="text" placeholder="Nombre del proveedor..." class="w-full border border-gray-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-black focus:ring-1 focus:ring-black">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Estado del saldo</label>
+                                <div class="flex flex-wrap gap-2" id="filtro-cxp-estado-group">
+                                    <button type="button" data-estado="" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Todos</button>
+                                    <button type="button" data-estado="con_deuda" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Con deuda</button>
+                                    <button type="button" data-estado="saldado" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Saldado</button>
+                                    <button type="button" data-estado="a_favor" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">A favor</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button onclick="aplicarFiltros()" class="w-full mt-6 bg-black hover:bg-gray-800 text-white font-bold py-3 rounded-lg transition">
+                            Aplicar Filtros
+                        </button>
+                    </div>
+                </div>
 
                 <!-- PANEL CXP -->
                 <section id="panel-cxp" class="<?php echo (!$canViewCxp || $canViewCxc) ? 'hidden' : ''; ?>">
@@ -374,9 +444,15 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             }
         }
 
+        let filtroCxc = { q: '', estado: '' };
+        let filtroCxp = { q: '', estado: '' };
+
         async function cargarCXC() {
             try {
-                const res = await fetch('controllers/FinanzasController.php?op=listar_cxc');
+                const params = new URLSearchParams();
+                if (filtroCxc.q) params.set('q', filtroCxc.q);
+                if (filtroCxc.estado) params.set('estado', filtroCxc.estado);
+                const res = await fetch(`controllers/FinanzasController.php?op=listar_cxc&${params.toString()}`);
                 cxcData = await res.json();
                 renderCXC();
             } catch (e) {
@@ -386,7 +462,10 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
 
         async function cargarCXP() {
             try {
-                const res = await fetch('controllers/FinanzasController.php?op=listar_cxp');
+                const params = new URLSearchParams();
+                if (filtroCxp.q) params.set('q', filtroCxp.q);
+                if (filtroCxp.estado) params.set('estado', filtroCxp.estado);
+                const res = await fetch(`controllers/FinanzasController.php?op=listar_cxp&${params.toString()}`);
                 cxpData = await res.json();
                 renderCXP();
             } catch (e) {
@@ -397,13 +476,9 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
         // RENDERIZADO
         function renderCXC() {
             const cont = document.getElementById('lista-cxc');
-            const q = document.getElementById('buscador-finanzas').value.toLowerCase().trim();
             cont.innerHTML = '';
 
-            const rows = (cxcData || []).filter(p => {
-                const texto = `${p.codigo_pry || ''} ${p.cliente || ''} ${p.estado_global || ''}`.toLowerCase();
-                return texto.includes(q);
-            });
+            const rows = cxcData || [];
 
             if (!rows.length) {
                 cont.innerHTML = '<div class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center text-gray-400"><i class="fa-solid fa-folder-open text-2xl mb-2 block"></i> Sin cuentas por cobrar</div>';
@@ -500,13 +575,9 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
 
         function renderCXP() {
             const cont = document.getElementById('lista-cxp');
-            const q = document.getElementById('buscador-finanzas').value.toLowerCase().trim();
             cont.innerHTML = '';
 
-            const rows = (cxpData || []).filter(p => {
-                const texto = `${p.nombre || ''}`.toLowerCase();
-                return texto.includes(q);
-            });
+            const rows = cxpData || [];
 
             if (!rows.length) {
                 cont.innerHTML = '<div class="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center text-gray-400"><i class="fa-solid fa-folder-open text-2xl mb-2 block"></i> Sin cuentas por pagar</div>';
@@ -873,12 +944,140 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                 if (tCxc) tCxc.className = 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm transition';
             }
             filtrarVistaActiva();
+            actualizarIndicadoresFiltro();
         }
 
         function filtrarVistaActiva() {
             if (tabActual === 'cxc' && CAN_VIEW_CXC) renderCXC();
             if (tabActual === 'cxp' && CAN_VIEW_CXP) renderCXP();
         }
+
+        // FILTROS (bottom-sheet)
+        function contenidoFiltrosActivo() {
+            return tabActual === 'cxp' ? 'cxp' : 'cxc';
+        }
+
+        function marcarChipActivo(grupoId, estado) {
+            document.querySelectorAll(`#${grupoId} .filtro-chip`).forEach(chip => {
+                const activo = chip.dataset.estado === estado;
+                chip.classList.toggle('bg-black', activo);
+                chip.classList.toggle('text-white', activo);
+                chip.classList.toggle('border-black', activo);
+                chip.classList.toggle('border-gray-300', !activo);
+            });
+        }
+
+        function abrirFiltros() {
+            const tipo = contenidoFiltrosActivo();
+            document.getElementById('filtros-cxc-content').classList.toggle('hidden', tipo !== 'cxc');
+            document.getElementById('filtros-cxp-content').classList.toggle('hidden', tipo !== 'cxp');
+
+            if (tipo === 'cxc') {
+                document.getElementById('filtro-cxc-q').value = filtroCxc.q;
+                marcarChipActivo('filtro-cxc-estado-group', filtroCxc.estado);
+            } else {
+                document.getElementById('filtro-cxp-q').value = filtroCxp.q;
+                marcarChipActivo('filtro-cxp-estado-group', filtroCxp.estado);
+            }
+
+            document.getElementById('filtros-overlay').classList.remove('hidden');
+            const sheet = document.getElementById('filtros-sheet');
+            sheet.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                sheet.classList.remove('translate-y-full', 'sm:opacity-0', 'sm:pointer-events-none');
+            });
+        }
+
+        function cerrarFiltros() {
+            const sheet = document.getElementById('filtros-sheet');
+            sheet.classList.add('translate-y-full', 'sm:opacity-0', 'sm:pointer-events-none');
+            document.getElementById('filtros-overlay').classList.add('hidden');
+            setTimeout(() => sheet.classList.add('hidden'), 300);
+        }
+
+        function limpiarFiltros() {
+            const tipo = contenidoFiltrosActivo();
+            if (tipo === 'cxc') {
+                filtroCxc = { q: '', estado: '' };
+            } else {
+                filtroCxp = { q: '', estado: '' };
+            }
+            aplicarFiltros();
+        }
+
+        function aplicarFiltros() {
+            const tipo = contenidoFiltrosActivo();
+            if (tipo === 'cxc') {
+                const chipActivo = document.querySelector('#filtro-cxc-estado-group .filtro-chip.bg-black');
+                filtroCxc = {
+                    q: document.getElementById('filtro-cxc-q').value.trim(),
+                    estado: chipActivo ? chipActivo.dataset.estado : ''
+                };
+                cargarCXC();
+            } else {
+                const chipActivo = document.querySelector('#filtro-cxp-estado-group .filtro-chip.bg-black');
+                filtroCxp = {
+                    q: document.getElementById('filtro-cxp-q').value.trim(),
+                    estado: chipActivo ? chipActivo.dataset.estado : ''
+                };
+                cargarCXP();
+            }
+            actualizarIndicadoresFiltro();
+            cerrarFiltros();
+        }
+
+        function etiquetaEstadoFiltro(tipo, estado) {
+            if (tipo === 'cxc') {
+                return { 'POR INICIAR': 'Por Iniciar', 'EN PRODUCCION': 'En Producción', 'TERMINADO': 'Terminado' }[estado] || estado;
+            }
+            return { con_deuda: 'Con deuda', saldado: 'Saldado', a_favor: 'A favor' }[estado] || estado;
+        }
+
+        function actualizarIndicadoresFiltro() {
+            const filtro = tabActual === 'cxp' ? filtroCxp : filtroCxc;
+            const activos = [];
+            if (filtro.q) activos.push({ label: `"${filtro.q}"`, limpiar: 'q' });
+            if (filtro.estado) activos.push({ label: etiquetaEstadoFiltro(tabActual, filtro.estado), limpiar: 'estado' });
+
+            const badge = document.getElementById('filtros-badge');
+            badge.classList.toggle('hidden', activos.length === 0);
+            badge.textContent = activos.length || '';
+
+            const cont = document.getElementById('filtros-activos');
+            if (!activos.length) {
+                cont.classList.add('hidden');
+                cont.innerHTML = '';
+                return;
+            }
+            cont.classList.remove('hidden');
+            cont.innerHTML = activos.map(a => `
+                <span class="inline-flex items-center gap-1.5 bg-gray-100 text-gray-700 px-3 py-1 rounded-full">
+                    ${escapeHTML(a.label)}
+                    <button type="button" onclick="quitarFiltro('${a.limpiar}')" class="text-gray-400 hover:text-black"><i class="fa-solid fa-xmark text-xs"></i></button>
+                </span>
+            `).join('');
+        }
+
+        function quitarFiltro(campo) {
+            const tipo = contenidoFiltrosActivo();
+            if (tipo === 'cxc') {
+                filtroCxc[campo] = '';
+                cargarCXC();
+            } else {
+                filtroCxp[campo] = '';
+                cargarCXP();
+            }
+            actualizarIndicadoresFiltro();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('.filtro-chip').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    const grupo = chip.closest('[id^="filtro-"]');
+                    if (grupo) marcarChipActivo(grupo.id, chip.dataset.estado);
+                });
+            });
+        });
 
         function escapeHTML(str = '') {
             return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));

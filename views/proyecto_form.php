@@ -99,7 +99,12 @@ $canEditClientes = can('clientes.edit');
                                       <?php endif; ?>
                                  </div>
                              </div>
-                            
+
+                            <div id="banner-cliente-interno" class="hidden bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium rounded-lg px-3 py-2 flex items-center gap-2">
+                                <i class="fa-solid fa-industry"></i>
+                                Proyecto interno — no genera venta ni abonos; al terminar suma al inventario de catálogo.
+                            </div>
+
                             <div>
                                 <label class="block text-xs font-bold text-gray-500 uppercase mb-2"><i class="fa-regular fa-calendar mr-1"></i> Fecha Entrega (Global)</label>
                                 <input type="date" id="fecha_entrega" class="w-full border border-gray-300 rounded p-2 text-sm">
@@ -365,10 +370,21 @@ $canEditClientes = can('clientes.edit');
             </div>
 
             <div id="wrapper-producto-imagenes" class="hidden">
-                <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Imágenes de Referencia (Máx 3)</label>
-                <input type="file" id="producto-imagenes" accept="image/*" multiple onchange="manejarSeleccionImagenes(event)" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-1 focus:ring-black">
-                <div class="text-[10px] text-gray-400 mt-1 mb-2">Sube o elimina fotos precargadas. Máximo 3 en total.</div>
-                <div id="preview-imagenes-container" class="flex flex-wrap gap-3 mt-1"></div>
+                <div class="flex items-center justify-between mb-1">
+                    <label class="block text-xs font-bold text-gray-500 uppercase">Imágenes de Referencia</label>
+                    <span id="contador-imagenes" class="text-[11px] font-bold text-gray-400 tabular-nums">0/3</span>
+                </div>
+                <input type="file" id="producto-imagenes" accept="image/*" multiple onchange="manejarSeleccionImagenes(event)" class="hidden">
+                <div class="flex flex-wrap gap-3">
+                    <div id="preview-imagenes-container" class="flex flex-wrap gap-3"></div>
+                    <button type="button" id="btn-agregar-imagenes"
+                            onclick="document.getElementById('producto-imagenes').click()"
+                            class="w-20 h-20 shrink-0 rounded-xl border-2 border-dashed border-gray-300 text-gray-400 flex flex-col items-center justify-center gap-1 hover:border-black hover:text-black transition">
+                        <i class="fa-solid fa-camera text-lg"></i>
+                        <span class="text-[10px] font-bold">Agregar</span>
+                    </button>
+                </div>
+                <div class="text-[10px] text-gray-400 mt-2">Toca una foto para verla en grande. Máximo 3 en total.</div>
             </div>
 
             <div>
@@ -618,6 +634,17 @@ $canEditClientes = can('clientes.edit');
         input.placeholder = 'Escribe el nombre del cliente...';
     }
 
+    let esProyectoInterno = false;
+
+    function actualizarEstadoClienteInterno() {
+        const hidden = document.getElementById('cliente_id');
+        const cliente = hidden ? listaClientes.find(c => String(c.id) === String(hidden.value)) : null;
+        esProyectoInterno = !!(cliente && Number(cliente.es_interno) === 1);
+
+        const banner = document.getElementById('banner-cliente-interno');
+        if (banner) banner.classList.toggle('hidden', !esProyectoInterno);
+    }
+
     function seleccionarClientePorId(clienteId) {
         const hidden = document.getElementById('cliente_id');
         const input = document.getElementById('cliente_buscador');
@@ -626,6 +653,7 @@ $canEditClientes = can('clientes.edit');
         if (hidden) hidden.value = cliente ? cliente.id : '';
         if (input) input.value = cliente ? etiquetaCliente(cliente) : '';
         actualizarBotonEditarCliente();
+        actualizarEstadoClienteInterno();
     }
 
     function sincronizarClienteDesdeTexto() {
@@ -637,6 +665,7 @@ $canEditClientes = can('clientes.edit');
         if (!texto) {
             hidden.value = '';
             actualizarBotonEditarCliente();
+            actualizarEstadoClienteInterno();
             return;
         }
 
@@ -656,6 +685,7 @@ $canEditClientes = can('clientes.edit');
 
         hidden.value = coincidencias.length === 1 ? coincidencias[0].id : '';
         actualizarBotonEditarCliente();
+        actualizarEstadoClienteInterno();
     }
 
     async function cargarVentaExistente(id) {
@@ -701,7 +731,8 @@ $canEditClientes = can('clientes.edit');
                               nombre: t.nombre_tarea,
                               costo: parseFloat(t.costo_fabricacion || 0),
                               estado: t.estado_tarea,
-                              fecha: t.fecha_limite
+                              fecha: t.fecha_limite,
+                              fecha_original: t.fecha_limite_original
                           }))
                       });
                 });
@@ -959,14 +990,19 @@ function eliminarImagenGuardada(index) {
 
 function renderPreviewImagenes() {
     const cont = document.getElementById('preview-imagenes-container');
-    if(!cont) return;
+    if (!cont) return;
     cont.innerHTML = '';
+
+    const urlsPendientes = archivosPendientes.map(f => URL.createObjectURL(f));
+    const todasLasUrls = [...imagenesGuardadas, ...urlsPendientes];
 
     imagenesGuardadas.forEach((url, i) => {
         cont.innerHTML += `
-            <div class="relative w-16 h-16 rounded shadow-sm border border-gray-200 bg-gray-50 flex-shrink-0 group">
-                <img src="${url}" class="w-full h-full object-cover rounded">
-                <button type="button" onclick="eliminarImagenGuardada(${i})" class="absolute -top-1.5 -right-1.5 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow-md hover:bg-red-600 hover:scale-110 transition-all z-10" title="Eliminar imagen">
+            <div class="relative w-20 h-20 rounded-xl shadow-sm border border-gray-200 bg-gray-50 shrink-0 group overflow-hidden">
+                <button type="button" onclick='abrirGaleria(${JSON.stringify(todasLasUrls)}, ${i})' class="w-full h-full block">
+                    <img src="${url}" class="w-full h-full object-cover group-hover:scale-105 transition-transform">
+                </button>
+                <button type="button" onclick="eliminarImagenGuardada(${i})" class="absolute top-1 right-1 bg-black/60 hover:bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs shadow-md transition-all" title="Eliminar imagen">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -974,17 +1010,27 @@ function renderPreviewImagenes() {
     });
 
     archivosPendientes.forEach((file, i) => {
-        const tempUrl = URL.createObjectURL(file);
+        const tempUrl = urlsPendientes[i];
+        const idxGlobal = imagenesGuardadas.length + i;
         cont.innerHTML += `
-            <div class="relative w-16 h-16 rounded shadow-sm border border-blue-300 bg-blue-50 flex-shrink-0 group">
-                <img src="${tempUrl}" class="w-full h-full object-cover rounded opacity-80">
-                <span class="absolute bottom-0 left-0 right-0 bg-blue-600/80 text-[8px] text-white text-center font-bold">NUEVA</span>
-                <button type="button" onclick="eliminarImagenPendiente(${i})" class="absolute -top-1.5 -right-1.5 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow-md hover:bg-red-600 hover:scale-110 transition-all z-10" title="Eliminar imagen">
+            <div class="relative w-20 h-20 rounded-xl shadow-sm border border-blue-300 bg-blue-50 shrink-0 group overflow-hidden">
+                <button type="button" onclick='abrirGaleria(${JSON.stringify(todasLasUrls)}, ${idxGlobal})' class="w-full h-full block">
+                    <img src="${tempUrl}" class="w-full h-full object-cover group-hover:scale-105 transition-transform">
+                </button>
+                <span class="absolute bottom-0 left-0 right-0 bg-blue-600 text-[9px] text-white text-center font-bold py-0.5">NUEVA</span>
+                <button type="button" onclick="eliminarImagenPendiente(${i})" class="absolute top-1 right-1 bg-black/60 hover:bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs shadow-md transition-all" title="Eliminar imagen">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
         `;
     });
+
+    const total = imagenesGuardadas.length + archivosPendientes.length;
+    const contador = document.getElementById('contador-imagenes');
+    if (contador) contador.textContent = `${total}/3`;
+
+    const btnAgregar = document.getElementById('btn-agregar-imagenes');
+    if (btnAgregar) btnAgregar.classList.toggle('hidden', total >= 3);
 }
 
 function abrirModalProducto(index = null) {
@@ -1043,6 +1089,12 @@ async function guardarProductoDesdeModal(e) {
     const observaciones = document.getElementById('producto-observaciones').value.trim();
     const cantidad = parseInt(document.getElementById('producto-cantidad').value || 1);
     const precio = parseFloat(document.getElementById('producto-precio').value || 0);
+
+    if (esProyectoInterno && tipo === 'A medida') {
+        alert('Este es un proyecto del cliente interno: debes elegir un artículo de catálogo (no se permite "A medida").');
+        if (btn) btn.disabled = false;
+        return;
+    }
 
     let articulo_id = null;
     let nombre = '';
@@ -1151,13 +1203,21 @@ function eliminarProducto(index) {
                 let margenProd = subtotalProd > 0 ? ((gananciaProd / subtotalProd) * 100) : 0;
                 let colorGanancia = gananciaProd < 0 ? 'text-red-600' : 'text-green-600';
                 let colorMargen = margenProd < 0 ? 'text-red-600' : 'text-cyan-600';
-                let tareasHTML = prod.tareas.map((t, tIndex) => `
+                let tareasHTML = prod.tareas.map((t, tIndex) => {
+                    const diasAtrasoTarea = (t.fecha && t.fecha_original)
+                        ? Math.round((new Date(t.fecha + 'T00:00:00') - new Date(t.fecha_original + 'T00:00:00')) / 86400000)
+                        : 0;
+                    const atrasoTareaHTML = diasAtrasoTarea > 0
+                        ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700" title="Fecha original: ${t.fecha_original}">+${diasAtrasoTarea} día${diasAtrasoTarea === 1 ? '' : 's'} de atraso</span>`
+                        : '';
+                    return `
                     <div class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0 flex-1 space-y-1">
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                                     <p class="text-sm font-semibold text-gray-900">${listaProveedores.find(p => String(p.id) === String(t.proveedor_id))?.nombre || 'Proveedor sin seleccionar'}</p>
                                     <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${t.estado=='En Produccion'?'bg-blue-100 text-blue-700':(t.estado=='Terminado'?'bg-green-100 text-green-700':'bg-gray-100 text-gray-600')}">${t.estado || 'Por Iniciar'}</span>
+                                    ${atrasoTareaHTML}
                                 </div>
                                 <p class="text-sm text-gray-700">${escapeHTML(t.nombre || 'Sin concepto')}</p>
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
@@ -1182,7 +1242,8 @@ function eliminarProducto(index) {
                             </div>
                         </div>
                     </div>
-                `).join('');
+                `;
+                }).join('');
 
                 let valorSeleccionado = prod.articulo_id ? prod.nombre : 'A medida';
                 let miSelectCat = optsCatalogo.replace(`value="${valorSeleccionado}"`, `value="${valorSeleccionado}" selected`);
@@ -1193,7 +1254,14 @@ function eliminarProducto(index) {
     let btnGaleria = '';
     if (!prod.articulo_id && prod.imagenes && Array.isArray(prod.imagenes) && prod.imagenes.length > 0) {
         let urlsJson = JSON.stringify(prod.imagenes).replace(/"/g, '&quot;');
-        btnGaleria = `<button type="button" onclick="abrirGaleria(${urlsJson})" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold border border-blue-200 hover:bg-blue-100 transition shadow-sm"><i class="fa-solid fa-camera"></i> ${prod.imagenes.length}</button>`;
+        let extra = prod.imagenes.length > 1
+            ? `<span class="absolute -bottom-1 -right-1 bg-black text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center border border-white">+${prod.imagenes.length - 1}</span>`
+            : '';
+        btnGaleria = `
+            <button type="button" onclick="abrirGaleria(${urlsJson})" class="relative w-9 h-9 rounded-lg overflow-hidden border border-gray-200 shadow-sm hover:scale-105 hover:border-black transition-transform shrink-0" title="Ver ${prod.imagenes.length} foto(s)">
+                <img src="${prod.imagenes[0]}" class="w-full h-full object-cover">
+                ${extra}
+            </button>`;
     }
 
     let innerContent = `
@@ -1580,7 +1648,7 @@ function actualizarEstadoGlobalVisual() {
     let hayEnProduccion = false;
 
     venta.detalles.forEach(prod => {
-        if (prod.articulo_id) {
+        if (prod.articulo_id && !esProyectoInterno) {
             productosTerminados++;
             return;
         }
@@ -1696,30 +1764,93 @@ function cambiarTipoArticulo(pIndex, valorSeleccionado) {
 </div>
 
 <!-- LIGHTBOX GALERÍA -->
-<div id="modal-galeria" class="fixed inset-0 bg-black/90 hidden z-[#100] flex items-center justify-center p-4 backdrop-blur-sm transition-opacity" style="z-index: 9999;">
-    <button onclick="cerrarGaleria()" class="absolute top-6 right-6 w-10 h-10 bg-white/10 hover:bg-red-500 rounded-full text-white text-xl flex items-center justify-center transition">
+<div id="modal-galeria" onclick="if(event.target===this) cerrarGaleria()" class="fixed inset-0 bg-black/90 hidden items-center justify-center backdrop-blur-sm transition-opacity" style="z-index: 9999;">
+    <button onclick="cerrarGaleria()" class="absolute top-4 right-4 sm:top-6 sm:right-6 w-10 h-10 bg-white/10 hover:bg-red-500 rounded-full text-white text-xl flex items-center justify-center transition z-10" title="Cerrar (Esc)">
         <i class="fa-solid fa-xmark"></i>
     </button>
-    <div id="galeria-contenedor" class="w-full max-w-4xl flex items-center justify-center gap-4 overflow-x-auto snap-x py-4">
+
+    <div id="galeria-contador" class="absolute top-4 left-4 sm:top-6 sm:left-6 bg-white/10 text-white text-xs font-bold px-3 py-1.5 rounded-full tabular-nums"></div>
+
+    <button id="galeria-prev" onclick="navegarGaleria(-1)" class="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 w-11 h-11 bg-white/10 hover:bg-white/20 rounded-full text-white text-lg flex items-center justify-center transition z-10">
+        <i class="fa-solid fa-chevron-left"></i>
+    </button>
+    <button id="galeria-next" onclick="navegarGaleria(1)" class="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 w-11 h-11 bg-white/10 hover:bg-white/20 rounded-full text-white text-lg flex items-center justify-center transition z-10">
+        <i class="fa-solid fa-chevron-right"></i>
+    </button>
+
+    <div id="galeria-imagen-wrap" class="w-full h-full flex items-center justify-center p-6 sm:p-16">
+        <img id="galeria-imagen" src="" class="max-h-full max-w-full object-contain rounded-xl shadow-2xl select-none">
     </div>
+
+    <div id="galeria-dots" class="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-1.5"></div>
 </div>
 
 <script>
-function abrirGaleria(data) {
+let galeriaUrls = [];
+let galeriaIndex = 0;
+let galeriaTouchStartX = null;
+
+function abrirGaleria(data, indiceInicial = 0) {
     let urls = data;
     if (typeof urls === 'string') {
         try { urls = JSON.parse(urls); } catch(e) {}
     }
     if (!urls || !Array.isArray(urls) || !urls.length) return;
-    
-    const cont = document.getElementById('galeria-contenedor');
-    cont.innerHTML = urls.map(u => `<img src="`+u+`" class="max-h-[80vh] max-w-[85vw] object-contain rounded-xl shadow-2xl snap-center shrink-0 border border-white/20">`).join('');
-    
+
+    galeriaUrls = urls;
+    galeriaIndex = Math.min(Math.max(0, indiceInicial), urls.length - 1);
+    renderGaleria();
+
     document.getElementById('modal-galeria').classList.remove('hidden');
+    document.getElementById('modal-galeria').classList.add('flex');
+    document.addEventListener('keydown', manejarTecladoGaleria);
 }
+
+function renderGaleria() {
+    document.getElementById('galeria-imagen').src = galeriaUrls[galeriaIndex];
+
+    const multiple = galeriaUrls.length > 1;
+    document.getElementById('galeria-contador').classList.toggle('hidden', !multiple);
+    document.getElementById('galeria-contador').textContent = `${galeriaIndex + 1} / ${galeriaUrls.length}`;
+    document.getElementById('galeria-prev').classList.toggle('hidden', !multiple);
+    document.getElementById('galeria-next').classList.toggle('hidden', !multiple);
+
+    const dots = document.getElementById('galeria-dots');
+    dots.classList.toggle('hidden', !multiple);
+    dots.innerHTML = multiple
+        ? galeriaUrls.map((_, i) => `<span class="w-1.5 h-1.5 rounded-full transition-all ${i === galeriaIndex ? 'bg-white w-4' : 'bg-white/40'}"></span>`).join('')
+        : '';
+}
+
+function navegarGaleria(delta) {
+    if (!galeriaUrls.length) return;
+    galeriaIndex = (galeriaIndex + delta + galeriaUrls.length) % galeriaUrls.length;
+    renderGaleria();
+}
+
+function manejarTecladoGaleria(e) {
+    if (e.key === 'Escape') cerrarGaleria();
+    if (e.key === 'ArrowLeft') navegarGaleria(-1);
+    if (e.key === 'ArrowRight') navegarGaleria(1);
+}
+
 function cerrarGaleria() {
     document.getElementById('modal-galeria').classList.add('hidden');
+    document.getElementById('modal-galeria').classList.remove('flex');
+    document.removeEventListener('keydown', manejarTecladoGaleria);
 }
+
+(function initSwipeGaleria() {
+    const wrap = document.getElementById('galeria-imagen-wrap');
+    if (!wrap) return;
+    wrap.addEventListener('touchstart', e => { galeriaTouchStartX = e.touches[0].clientX; }, { passive: true });
+    wrap.addEventListener('touchend', e => {
+        if (galeriaTouchStartX === null) return;
+        const delta = e.changedTouches[0].clientX - galeriaTouchStartX;
+        if (Math.abs(delta) > 40) navegarGaleria(delta > 0 ? -1 : 1);
+        galeriaTouchStartX = null;
+    }, { passive: true });
+})();
 </script>
 </body>
 </html>

@@ -25,15 +25,27 @@ if ($action === 'resumen_general') {
     require_permission('finanzas.view', 'json');
 
     try {
-        $primerDiaMes = date('Y-m-01');
-        $primerDiaMesAnterior = date('Y-m-01', strtotime('first day of last month'));
-        $ultimoDiaMesAnterior = date('Y-m-t', strtotime('last day of last month'));
+        $mesSolicitado = $_GET['mes'] ?? '';
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mesSolicitado)) {
+            $mesSolicitado = date('Y-m');
+        }
 
-        $stmtMes = $pdo->prepare("SELECT COALESCE(SUM(monto), 0) FROM proyecto_abonos WHERE fecha >= ?");
-        $stmtMes->execute([$primerDiaMes]);
+        $primerDiaMes = $mesSolicitado . '-01';
+        $ultimoDiaMes = date('Y-m-t', strtotime($primerDiaMes));
+        $primerDiaMesAnterior = date('Y-m-01', strtotime($primerDiaMes . ' -1 month'));
+        $ultimoDiaMesAnterior = date('Y-m-t', strtotime($primerDiaMesAnterior));
+
+        $sqlIngresosMes = "SELECT COALESCE(SUM(pa.monto), 0)
+            FROM proyecto_abonos pa
+            INNER JOIN proyectos p ON p.id = pa.proyecto_id
+            INNER JOIN clientes c ON c.id = p.cliente_id
+            WHERE c.es_interno = 0 AND pa.fecha BETWEEN ? AND ?";
+
+        $stmtMes = $pdo->prepare($sqlIngresosMes);
+        $stmtMes->execute([$primerDiaMes, $ultimoDiaMes]);
         $ingresosMes = normalizar_numero($stmtMes->fetchColumn());
 
-        $stmtMesAnterior = $pdo->prepare("SELECT COALESCE(SUM(monto), 0) FROM proyecto_abonos WHERE fecha BETWEEN ? AND ?");
+        $stmtMesAnterior = $pdo->prepare($sqlIngresosMes);
         $stmtMesAnterior->execute([$primerDiaMesAnterior, $ultimoDiaMesAnterior]);
         $ingresosMesAnterior = normalizar_numero($stmtMesAnterior->fetchColumn());
 
@@ -45,7 +57,23 @@ if ($action === 'resumen_general') {
             $variacionIngresos = 0;
         }
 
-        $stmtProyectos = $pdo->query("SELECT 
+        $stmtVentasMes = $pdo->prepare("SELECT COALESCE(SUM(valor_total_venta), 0) FROM proyectos WHERE created_at BETWEEN ? AND ?");
+        $stmtVentasMes->execute([$primerDiaMes, $ultimoDiaMes . ' 23:59:59']);
+        $ventasMes = normalizar_numero($stmtVentasMes->fetchColumn());
+
+        $stmtVentasMesAnterior = $pdo->prepare("SELECT COALESCE(SUM(valor_total_venta), 0) FROM proyectos WHERE created_at BETWEEN ? AND ?");
+        $stmtVentasMesAnterior->execute([$primerDiaMesAnterior, $ultimoDiaMesAnterior . ' 23:59:59']);
+        $ventasMesAnterior = normalizar_numero($stmtVentasMesAnterior->fetchColumn());
+
+        if ($ventasMesAnterior > 0) {
+            $variacionVentas = round((($ventasMes - $ventasMesAnterior) / $ventasMesAnterior) * 100, 1);
+        } elseif ($ventasMes > 0) {
+            $variacionVentas = 100;
+        } else {
+            $variacionVentas = 0;
+        }
+
+        $stmtProyectos = $pdo->query("SELECT
             SUM(CASE WHEN estado_global IN ('POR INICIAR', 'EN PRODUCCION') THEN 1 ELSE 0 END) AS activos,
             SUM(CASE WHEN estado_global = 'EN PRODUCCION' THEN 1 ELSE 0 END) AS en_produccion,
             SUM(CASE WHEN estado_global = 'POR INICIAR' THEN 1 ELSE 0 END) AS por_iniciar,
@@ -69,24 +97,36 @@ if ($action === 'resumen_general') {
         $stmtPorTerminar = $pdo->query("SELECT COALESCE(SUM(costo_fabricacion), 0) FROM producto_tareas WHERE estado_tarea IN ('Por Iniciar', 'En Produccion')");
         $totalPorTerminar = normalizar_numero($stmtPorTerminar->fetchColumn());
 
+        $stmtDeudaExterna = $pdo->query("SELECT COALESCE(SUM(monto), 0) FROM proveedor_deudas_externas");
+        $totalDeudaExterna = normalizar_numero($stmtDeudaExterna->fetchColumn());
+
         $stmtPagadoProv = $pdo->query("SELECT COALESCE(SUM(monto), 0) FROM proveedor_pagos");
         $totalPagadoProv = normalizar_numero($stmtPagadoProv->fetchColumn());
 
+        // Regla de negocio: una tarea asignada a un proveedor ya es deuda adquirida.
+        // Saldo total = terminadas + por terminar + deuda externa, menos abonos. Nunca negativo.
+        $totalDeudaBruta = $totalTerminadas + $totalPorTerminar + $totalDeudaExterna;
+        $saldoCxP = max($totalDeudaBruta - $totalPagadoProv, 0);
+        $totalCxp = $saldoCxP;
         $saldoTerminadas = max($totalTerminadas - $totalPagadoProv, 0);
-        $totalCxp = $saldoTerminadas;
 
         echo json_encode([
             'status' => 'success',
             'data' => [
+                'mes' => $mesSolicitado,
                 'ingresos_mes' => $ingresosMes,
                 'ingresos_mes_anterior' => $ingresosMesAnterior,
                 'variacion_ingresos' => $variacionIngresos,
+                'ventas_mes' => $ventasMes,
+                'ventas_mes_anterior' => $ventasMesAnterior,
+                'variacion_ventas' => $variacionVentas,
                 'proyectos_activos' => (int)($proyectos['activos'] ?? 0),
                 'proyectos_en_produccion' => (int)($proyectos['en_produccion'] ?? 0),
                 'proyectos_por_iniciar' => (int)($proyectos['por_iniciar'] ?? 0),
                 'proyectos_terminados' => (int)($proyectos['terminados'] ?? 0),
                 'total_por_cobrar' => $totalCxc,
                 'total_por_pagar' => $totalCxp,
+                'total_deuda_externa' => $totalDeudaExterna,
                 'saldo_tareas_terminadas' => $saldoTerminadas,
                 'saldo_tareas_por_terminar' => $totalPorTerminar
             ]
@@ -123,13 +163,15 @@ if ($action === 'proyectos_por_vencer') {
 
 if ($action === 'vencimientos_proveedores') {
     try {
-        $stmt = $pdo->prepare("SELECT 
+        $stmt = $pdo->prepare("SELECT
             pt.id,
             p.id AS proyecto_id,
             pr.nombre AS proveedor,
             p.codigo_pry,
             COALESCE(NULLIF(pt.nombre_tarea, ''), pp.nombre_producto, 'SIN CONCEPTO') AS articulo_ref,
             pt.fecha_limite,
+            pt.fecha_limite_original,
+            DATEDIFF(pt.fecha_limite, pt.fecha_limite_original) AS dias_atraso,
             pt.estado_tarea
             FROM producto_tareas pt
             INNER JOIN proveedores pr ON pr.id = pt.proveedor_id

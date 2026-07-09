@@ -198,10 +198,13 @@ $canEditClientes = can('clientes.edit');
                 data.forEach(cliente => {
                     const empresa = cliente.nombre_empresa ? `<br><span class="text-xs text-gray-400 font-bold">${escapeHTML(cliente.nombre_empresa)}</span>` : '';
                     const direccion = cliente.direccion ? `<br><span class="text-xs text-gray-400 ml-4">${escapeHTML(cliente.direccion)}</span>` : '';
+                    const badgeInterno = Number(cliente.es_interno) === 1
+                        ? '<span class="inline-flex items-center ml-2 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase tracking-wide">Interno</span>'
+                        : '';
                     const row = `
                         <tr class="hover:bg-gray-50 transition border-b border-gray-50">
                             <td class="px-6 py-4">
-                                <p class="font-bold text-gray-900">${escapeHTML(cliente.nombre_completo)}</p>
+                                <p class="font-bold text-gray-900">${escapeHTML(cliente.nombre_completo)}${badgeInterno}</p>
                                 ${empresa}
                             </td>
                             <td class="px-6 py-4 text-gray-600 font-mono text-xs">

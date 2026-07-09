@@ -7,6 +7,12 @@
 @theme {
   --font-sans: "Inter", sans-serif;
   --font-serif: "Playfair Display", serif;
+  --color-ink: #17140f;
+  --color-ink-soft: #2b2117;
+  --color-canvas: #faf6ef;
+  --color-copper: #a8582c;
+  --color-copper-dark: #7c3f1e;
+  --color-copper-light: #e7b78a;
 }
 
 @layer utilities {
@@ -17,7 +23,7 @@
         transform: translateY(-4px);
         box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
     }
-    
+
     .glass-panel {
         background: rgba(255, 255, 255, 0.85);
         backdrop-filter: blur(12px);
@@ -27,5 +33,36 @@
 
     .premium-gradient {
         background: linear-gradient(135deg, #111827 0%, #374151 100%);
+    }
+
+    /* Blueprint-style grid canvas — evokes technical drawings, fitting a metal/wood workshop */
+    .workshop-canvas {
+        background-color: var(--color-canvas);
+        background-image:
+            linear-gradient(rgba(23, 19, 16, 0.035) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(23, 19, 16, 0.035) 1px, transparent 1px);
+        background-size: 28px 28px;
+    }
+
+    .ledger-tab {
+        position: relative;
+    }
+    .ledger-tab::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.9rem;
+        bottom: 0.9rem;
+        width: 3px;
+        border-radius: 2px;
+        background: var(--color-copper);
+    }
+
+    @keyframes rise-in {
+        from { opacity: 0; transform: translateY(14px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .rise-in {
+        animation: rise-in 0.65s cubic-bezier(0.16, 0.84, 0.44, 1) both;
     }
 }

@@ -25,6 +25,31 @@ function can_view_financials(): bool
     return can('finanzas.view');
 }
 
+function es_cliente_interno(?int $cliente_id): bool
+{
+    static $cache = [];
+
+    if (!$cliente_id) {
+        return false;
+    }
+    if (array_key_exists($cliente_id, $cache)) {
+        return $cache[$cliente_id];
+    }
+
+    try {
+        global $pdo;
+        if (!isset($pdo) || !$pdo instanceof PDO) {
+            require_once __DIR__ . '/../config/database.php';
+        }
+
+        $stmt = $pdo->prepare('SELECT es_interno FROM clientes WHERE id = ?');
+        $stmt->execute([$cliente_id]);
+        return $cache[$cliente_id] = (bool)$stmt->fetchColumn();
+    } catch (Throwable $e) {
+        return $cache[$cliente_id] = false;
+    }
+}
+
 function permissions_for_user(?int $user_id = null): ?array
 {
     static $cache = [];

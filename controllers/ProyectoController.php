@@ -76,7 +76,7 @@ if ($action == 'datos_formulario') {
     require_permission('proyectos.view', 'json');
     try {
         // Traer Clientes
-        $stmtC = $pdo->query("SELECT id, nombre_completo, nombre_empresa FROM clientes ORDER BY nombre_completo ASC");
+        $stmtC = $pdo->query("SELECT id, nombre_completo, nombre_empresa, es_interno FROM clientes ORDER BY nombre_completo ASC");
         $clientes = $stmtC->fetchAll(PDO::FETCH_ASSOC);
 
         // Traer Catálogo
@@ -303,7 +303,17 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
         $data = json_decode($_POST['data'], true);
         $proyecto_id = $data['id'] ?? null;
         require_permission($proyecto_id ? 'proyectos.edit' : 'proyectos.create', 'json');
-        
+
+        $esInterno = es_cliente_interno($data['cliente_id'] ?? null);
+
+        if ($esInterno) {
+            foreach ($data['detalles'] as $d) {
+                if (empty($d['articulo_id'])) {
+                    throw new Exception('Los proyectos del cliente interno requieren seleccionar un artículo de catálogo para cada producto (no se permite "A medida").');
+                }
+            }
+        }
+
         // Empezamos la transaccin: Si algo falla, no se guarda nada
         $pdo->beginTransaction();
 
@@ -326,13 +336,34 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
             }
         }
 
+        // Fecha límite ORIGINAL de cada tarea: se preserva entre guardados aunque se
+        // reprograme fecha_limite, para poder calcular cuántos días se corrió la promesa.
+        // Se emparejan por producto+proveedor+nombre de tarea (sin fecha/estado, que sí cambian).
+        $fechasOriginalesExistentes = [];
+        if ($proyecto_id) {
+            $stmtProdParaFechas = $pdo->prepare("SELECT id, nombre_producto, cantidad, precio_unitario FROM proyecto_productos WHERE proyecto_id = ?");
+            $stmtProdParaFechas->execute([$proyecto_id]);
+            foreach ($stmtProdParaFechas->fetchAll(PDO::FETCH_ASSOC) as $prodExistente) {
+                $productoKeyFecha = strtolower(trim($prodExistente['nombre_producto'])) . '|' . (float)$prodExistente['cantidad'] . '|' . (float)$prodExistente['precio_unitario'];
+
+                $stmtFechasTareas = $pdo->prepare("SELECT proveedor_id, nombre_tarea, fecha_limite, fecha_limite_original FROM producto_tareas WHERE producto_id = ?");
+                $stmtFechasTareas->execute([$prodExistente['id']]);
+                foreach ($stmtFechasTareas->fetchAll(PDO::FETCH_ASSOC) as $tareaExistente) {
+                    $fechaKey = $productoKeyFecha . '|' . (int)$tareaExistente['proveedor_id'] . '|' . strtolower(trim($tareaExistente['nombre_tarea']));
+                    $fechasOriginalesExistentes[$fechaKey] = $tareaExistente['fecha_limite_original'] ?: $tareaExistente['fecha_limite'];
+                }
+            }
+        }
+
         $total_productos = count($data['detalles']);
         $productos_terminados = 0;
         $hay_en_produccion = false;
 
         foreach ($data['detalles'] as $d) {
             // Un artículo de catálogo no requiere fabricación: cuenta como terminado por defecto.
-            if (!empty($d['articulo_id'])) {
+            // Excepción: en proyectos del cliente interno, el catálogo SÍ se fabrica y se
+            // controla por el estado real de sus tareas (no se da por hecho).
+            if (!empty($d['articulo_id']) && !$esInterno) {
                 $productos_terminados++;
                 continue;
             }
@@ -367,17 +398,19 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
        // 2. Guardar Proyecto (Maestro)
-       
+        // Los proyectos del cliente interno no generan venta: se fuerza a 0 sin confiar en el cliente.
+        $valorVenta = $esInterno ? 0 : ($data['valor_total_venta'] ?? 0);
+
         if ($proyecto_id) {
     // Actualizar proyecto maestro
     $stmt = $pdo->prepare("
-        UPDATE proyectos 
+        UPDATE proyectos
         SET cliente_id = ?, valor_total_venta = ?, estado_global = ?, fecha_entrega_prometida = ?
         WHERE id = ?
     ");
     $stmt->execute([
         $data['cliente_id'],
-        $data['valor_total_venta'],
+        $valorVenta,
         $estado_g,
         $data['fecha_entrega'],
         $proyecto_id
@@ -398,12 +431,12 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
 } else {
     // Crear nuevo
     $stmt = $pdo->prepare("
-        INSERT INTO proyectos (cliente_id, valor_total_venta, estado_global, fecha_entrega_prometida) 
+        INSERT INTO proyectos (cliente_id, valor_total_venta, estado_global, fecha_entrega_prometida)
         VALUES (?, ?, ?, ?)
     ");
     $stmt->execute([
         $data['cliente_id'],
-        $data['valor_total_venta'],
+        $valorVenta,
         $estado_g,
         $data['fecha_entrega']
     ]);
@@ -419,8 +452,10 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
             $sub = $prod['cantidad'] * $prod['precio'];
             $costoUnitario = $prod['costo'] ?? 0;
 
+            $productoKeyFecha = strtolower(trim($prod['nombre'] ?? '')) . '|' . (float)$prod['cantidad'] . '|' . (float)$prod['precio'];
+
             if (!$canViewProjectCosts) {
-                $productoKey = strtolower(trim($prod['nombre'] ?? '')) . '|' . (float)$prod['cantidad'] . '|' . (float)$prod['precio'];
+                $productoKey = $productoKeyFecha;
                 $costoUnitario = $costosProductosExistentes[$productoKey] ?? 0;
                 if ($art_id) {
                     $stmtCosto = $pdo->prepare("SELECT costo FROM articulos_catalogo WHERE id = ?");
@@ -428,7 +463,7 @@ if ($action == 'guardar_completo' && $_SERVER['REQUEST_METHOD'] == 'POST') {
                     $costoUnitario = (float)($stmtCosto->fetchColumn() ?: 0);
                 }
             }
-            
+
             $stmtProd = $pdo->prepare("
     INSERT INTO proyecto_productos 
     (proyecto_id, articulo_id, nombre_producto, observaciones_producto, cantidad, precio_unitario, costo_unitario, fecha_entrega, imagenes) 
@@ -450,9 +485,10 @@ $stmtProd->execute([
 ]);
             $producto_bd_id = $pdo->lastInsertId();
 
+            $tareasValidasProd = [];
             foreach ($prod['tareas'] as $t) {
                 // Si el proveedor viene vaco (no seleccion), lo saltamos
-                if (empty($t['proveedor_id'])) continue; 
+                if (empty($t['proveedor_id'])) continue;
 
                 if ($canViewProjectCosts) {
                     $costoTarea = $t['costo'] ?? 0;
@@ -460,13 +496,49 @@ $stmtProd->execute([
                     $tareaKey = $productoKey . '|' . (int)$t['proveedor_id'] . '|' . strtolower(trim($t['nombre'] ?? '')) . '|' . ($t['fecha'] ?? '') . '|' . ($t['estado'] ?? '');
                     $costoTarea = $costosTareasExistentes[$tareaKey] ?? 0;
                 }
-                $stmtT = $pdo->prepare("INSERT INTO producto_tareas (producto_id, proveedor_id, nombre_tarea, costo_fabricacion, fecha_limite, estado_tarea) VALUES (?, ?, ?, ?, ?, ?)");
-                $stmtT->execute([$producto_bd_id, $t['proveedor_id'], $t['nombre'], $costoTarea, $t['fecha'], $t['estado']]);
+
+                $fechaKey = $productoKeyFecha . '|' . (int)$t['proveedor_id'] . '|' . strtolower(trim($t['nombre'] ?? ''));
+                $fechaLimiteOriginal = $fechasOriginalesExistentes[$fechaKey] ?? $t['fecha'];
+
+                $stmtT = $pdo->prepare("INSERT INTO producto_tareas (producto_id, proveedor_id, nombre_tarea, costo_fabricacion, fecha_limite, fecha_limite_original, estado_tarea) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $stmtT->execute([$producto_bd_id, $t['proveedor_id'], $t['nombre'], $costoTarea, $t['fecha'], $fechaLimiteOriginal, $t['estado']]);
+                $tareasValidasProd[] = $t;
+            }
+
+            // Proyectos del cliente interno: al completar todas las tareas de un producto de
+            // catálogo, se acredita el inventario una única vez (idempotente vía uniq_credito).
+            if ($esInterno && $art_id && !empty($tareasValidasProd)) {
+                $todasTerminadasProd = true;
+                $fingerprintPartes = [];
+                foreach ($tareasValidasProd as $t) {
+                    if (trim($t['estado'] ?? '') !== 'Terminado') {
+                        $todasTerminadasProd = false;
+                    }
+                    $fingerprintPartes[] = $t['proveedor_id'] . '|' . strtolower(trim($t['nombre'] ?? '')) . '|' . ($t['fecha'] ?? '');
+                }
+
+                if ($todasTerminadasProd) {
+                    sort($fingerprintPartes);
+                    $fingerprint = hash('sha256', implode(',', $fingerprintPartes));
+
+                    try {
+                        $stmtCredito = $pdo->prepare("INSERT INTO inventario_movimientos (proyecto_id, articulo_id, cantidad, tareas_fingerprint) VALUES (?, ?, ?, ?)");
+                        $stmtCredito->execute([$proyecto_id, $art_id, $prod['cantidad'], $fingerprint]);
+
+                        $pdo->prepare("UPDATE articulos_catalogo SET stock_actual = stock_actual + ? WHERE id = ?")
+                            ->execute([$prod['cantidad'], $art_id]);
+                    } catch (PDOException $e) {
+                        if ((int)$e->getCode() !== 23000) {
+                            throw $e;
+                        }
+                        // Ya se había acreditado este mismo producto/tareas antes (uniq_credito) — no duplicar.
+                    }
+                }
             }
         }
 
-        // 4. Guardar Abonos
-        if (!empty($data['abonos'])) {
+        // 4. Guardar Abonos (los proyectos del cliente interno no generan ingresos)
+        if (!$esInterno && !empty($data['abonos'])) {
             $stmtA = $pdo->prepare("INSERT INTO proyecto_abonos (proyecto_id, monto, fecha, medio_pago) VALUES (?, ?, ?, ?)");
             foreach ($data['abonos'] as $abono) {
                 if ($abono['monto'] > 0) { // Solo si hay plata
@@ -480,10 +552,11 @@ $stmtProd->execute([
         $public_token = hash_hmac('sha256', (string)$proyecto_id, $app_secret);
         echo json_encode(['status' => 'success', 'proyecto_id' => $proyecto_id, 'public_token' => $public_token]);
     } catch (Exception $e) {
-        $pdo->rollBack(); // Deshacer cambios si hay error
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack(); // Deshacer cambios si hay error
+        }
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     }
-    exit;
     exit;
 }
 
