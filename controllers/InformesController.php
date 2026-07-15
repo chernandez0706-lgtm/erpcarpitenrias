@@ -374,5 +374,159 @@ if ($action == 'ventas_cliente') {
     exit;
 }
 
+// INFORME: COMPRAS POR PROVEEDOR (agregado, ranking por total cargado)
+// Espejo de CxP como informe de estudio. Sin filtro de fecha: las 3 fuentes
+// (fabricación, deuda externa, pagos) tienen fechas de semántica distinta y las
+// tareas no tienen fecha de creación, así que un rango único sería incoherente.
+if ($action == 'compras_proveedor') {
+    require_permission('informes.rentabilidad.view', 'json');
+    try {
+        $q = isset($_GET['q']) && trim($_GET['q']) !== '' ? strtolower(trim($_GET['q'])) : null;
+
+        $sql = "
+            SELECT
+                pr.id,
+                pr.nombre,
+                COALESCE(fab.tareas, 0)                                                AS tareas,
+                COALESCE(fab.fabricacion, 0)                                           AS fabricacion,
+                COALESCE(ext.deuda_externa, 0)                                         AS deuda_externa,
+                (COALESCE(fab.fabricacion, 0) + COALESCE(ext.deuda_externa, 0))        AS cargado,
+                COALESCE(pg.pagado, 0)                                                 AS pagado,
+                (COALESCE(fab.fabricacion, 0) + COALESCE(ext.deuda_externa, 0) - COALESCE(pg.pagado, 0)) AS saldo
+            FROM proveedores pr
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(costo_fabricacion) AS fabricacion, COUNT(*) AS tareas
+                FROM producto_tareas GROUP BY proveedor_id
+            ) fab ON fab.proveedor_id = pr.id
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(monto) AS deuda_externa
+                FROM proveedor_deudas_externas GROUP BY proveedor_id
+            ) ext ON ext.proveedor_id = pr.id
+            LEFT JOIN (
+                SELECT proveedor_id, SUM(monto) AS pagado
+                FROM proveedor_pagos GROUP BY proveedor_id
+            ) pg ON pg.proveedor_id = pr.id
+            WHERE (? IS NULL OR LOWER(pr.nombre) LIKE CONCAT('%', ?, '%'))
+            HAVING cargado > 0 OR pagado > 0
+            ORDER BY cargado DESC
+        ";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$q, $q]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $filas = [];
+        $totCargado = 0.0;
+        $totPagado = 0.0;
+
+        foreach ($rows as $r) {
+            $cargado = (float)$r['cargado'];
+            $filas[] = [
+                'proveedor_id'  => (int)$r['id'],
+                'proveedor'     => $r['nombre'],
+                'tareas'        => (int)$r['tareas'],
+                'fabricacion'   => (float)$r['fabricacion'],
+                'deuda_externa' => (float)$r['deuda_externa'],
+                'cargado'       => $cargado,
+                'pagado'        => (float)$r['pagado'],
+                'saldo'         => (float)$r['saldo'],
+            ];
+            $totCargado += $cargado;
+            $totPagado  += (float)$r['pagado'];
+        }
+
+        // Participación sobre el total cargado (para la barra proporcional).
+        foreach ($filas as &$f) {
+            $f['participacion'] = $totCargado > 0 ? round($f['cargado'] / $totCargado * 100, 1) : 0;
+        }
+        unset($f);
+
+        echo json_encode([
+            'kpis' => [
+                'proveedores' => count($filas),
+                'cargado'     => $totCargado,
+                'pagado'      => $totPagado,
+                'saldo'       => $totCargado - $totPagado,
+            ],
+            'filas' => $filas,
+        ]);
+    } catch (Exception $e) {
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+// INFORME: INVENTARIO (artículos de catálogo que manejan stock, con valorización)
+if ($action == 'inventario') {
+    require_permission('informes.rentabilidad.view', 'json');
+    try {
+        $q = isset($_GET['q']) && trim($_GET['q']) !== '' ? strtolower(trim($_GET['q'])) : null;
+
+        $sql = "
+            SELECT
+                ac.id,
+                ac.nombre,
+                COALESCE(NULLIF(TRIM(ac.categoria), ''), '(sin categoría)') AS categoria,
+                ac.stock_actual                                    AS stock,
+                ac.costo,
+                ac.precio_sugerido                                 AS precio,
+                (ac.stock_actual * ac.costo)                       AS valor_costo,
+                (ac.stock_actual * ac.precio_sugerido)             AS valor_precio
+            FROM articulos_catalogo ac
+            WHERE ac.maneja_inventario = 1
+              AND (? IS NULL OR LOWER(ac.nombre) LIKE CONCAT('%', ?, '%')
+                             OR LOWER(ac.categoria) LIKE CONCAT('%', ?, '%'))
+            ORDER BY ac.stock_actual ASC, ac.nombre ASC
+        ";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$q, $q, $q]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $filas = [];
+        $totUnidades = 0;
+        $totCosto = 0.0;
+        $totPrecio = 0.0;
+        $maxStock = 0;
+
+        foreach ($rows as $r) {
+            $stock = (int)$r['stock'];
+            $filas[] = [
+                'articulo_id'  => (int)$r['id'],
+                'nombre'       => $r['nombre'],
+                'categoria'    => $r['categoria'],
+                'stock'        => $stock,
+                'costo'        => (float)$r['costo'],
+                'precio'       => (float)$r['precio'],
+                'valor_costo'  => (float)$r['valor_costo'],
+                'valor_precio' => (float)$r['valor_precio'],
+            ];
+            $totUnidades += $stock;
+            $totCosto    += (float)$r['valor_costo'];
+            $totPrecio   += (float)$r['valor_precio'];
+            if ($stock > $maxStock) $maxStock = $stock;
+        }
+
+        // Barra proporcional al stock máximo (para escaneo visual).
+        foreach ($filas as &$f) {
+            $f['stock_pct'] = $maxStock > 0 ? round($f['stock'] / $maxStock * 100, 1) : 0;
+        }
+        unset($f);
+
+        echo json_encode([
+            'kpis' => [
+                'articulos'    => count($filas),
+                'unidades'     => $totUnidades,
+                'valor_costo'  => $totCosto,
+                'valor_precio' => $totPrecio,
+            ],
+            'filas' => $filas,
+        ]);
+    } catch (Exception $e) {
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+    exit;
+}
+
 echo json_encode(['error' => 'Operación no válida']);
 exit;

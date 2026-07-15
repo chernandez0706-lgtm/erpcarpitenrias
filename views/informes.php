@@ -71,6 +71,14 @@ $canViewRentabilidad = can('informes.rentabilidad.view');
                         class="pb-3 -mb-px border-b-2 border-transparent text-stone-400 hover:text-stone-700 font-semibold text-sm transition">
                         Ventas por cliente
                     </button>
+                    <button onclick="cambiarTab('compras')" id="tab-compras"
+                        class="pb-3 -mb-px border-b-2 border-transparent text-stone-400 hover:text-stone-700 font-semibold text-sm transition">
+                        Compras por proveedor
+                    </button>
+                    <button onclick="cambiarTab('inventario')" id="tab-inventario"
+                        class="pb-3 -mb-px border-b-2 border-transparent text-stone-400 hover:text-stone-700 font-semibold text-sm transition">
+                        Inventario
+                    </button>
                 </div>
 
                 <!-- =================== PANEL RENTABILIDAD =================== -->
@@ -248,6 +256,102 @@ $canViewRentabilidad = can('informes.rentabilidad.view');
                     <p class="text-[11px] text-stone-400 mt-3 leading-relaxed">Ranking de clientes por venta. La barra bajo la venta muestra la participación de cada cliente sobre el total. El costo es el costo real de fabricación.</p>
                 </section>
 
+                <!-- =================== PANEL COMPRAS POR PROVEEDOR =================== -->
+                <section id="panel-compras" class="rep-panel hidden">
+                    <div class="rep-filtros bg-white border border-stone-200 rounded-lg p-4 mb-5 no-print">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                            <div class="md:col-span-2">
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1">Buscar proveedor</label>
+                                <input id="c-q" type="text" placeholder="Nombre del proveedor…" class="w-full border border-stone-300 rounded px-2.5 py-2 text-sm focus:outline-none focus:border-stone-900">
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="aplicarCom()" class="flex-1 bg-stone-900 text-white text-sm font-semibold rounded px-3 py-2 hover:bg-stone-700 transition">Aplicar</button>
+                                <button onclick="limpiarCom()" class="text-sm text-stone-500 border border-stone-300 rounded px-3 py-2 hover:bg-stone-50 transition" title="Limpiar"><i class="fa-solid fa-arrow-rotate-left"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-stone-200 border border-stone-200 rounded-lg overflow-hidden mb-5">
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Proveedores</p><p id="ck-prov" class="rep-num text-xl font-semibold text-stone-900">—</p></div>
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Total cargado</p><p id="ck-cargado" class="rep-num text-xl font-semibold text-stone-900">—</p></div>
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Pagado</p><p id="ck-pagado" class="rep-num text-xl font-semibold text-stone-500">—</p></div>
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Saldo pendiente</p><p id="ck-saldo" class="rep-num text-xl font-bold text-red-700">—</p></div>
+                    </div>
+
+                    <div class="bg-white border border-stone-200 rounded-lg overflow-hidden">
+                        <div class="rep-scroll overflow-x-auto">
+                            <table class="rep-table w-full text-sm border-collapse min-w-[900px]">
+                                <thead><tr class="bg-stone-900 text-stone-100 text-left">
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider w-8">#</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider">Proveedor</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Tareas</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap w-40">Fabricación</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Deuda ext.</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Cargado</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Pagado</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Saldo</th>
+                                </tr></thead>
+                                <tbody id="c-body" class="divide-y divide-stone-100"><tr><td colspan="8" class="px-3 py-10 text-center text-stone-400 animate-pulse">Cargando…</td></tr></tbody>
+                                <tfoot id="c-foot" class="hidden"><tr class="bg-stone-50 border-t-2 border-stone-900 font-semibold">
+                                    <td colspan="5" class="px-3 py-2.5 text-[11px] uppercase tracking-wider text-stone-500">Totales</td>
+                                    <td id="cf-cargado" class="px-3 py-2.5 text-right rep-num"></td>
+                                    <td id="cf-pagado" class="px-3 py-2.5 text-right rep-num text-stone-500"></td>
+                                    <td id="cf-saldo" class="px-3 py-2.5 text-right rep-num text-red-700"></td>
+                                </tr></tfoot>
+                            </table>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-stone-400 mt-3 leading-relaxed">Cargado = costo de fabricación (tareas) + deudas externas. Saldo = cargado − pagado. La barra bajo «Cargado» muestra la participación del proveedor sobre el total. Espejo del módulo Cuentas por Pagar.</p>
+                </section>
+
+                <!-- =================== PANEL INVENTARIO =================== -->
+                <section id="panel-inventario" class="rep-panel hidden">
+                    <div class="rep-filtros bg-white border border-stone-200 rounded-lg p-4 mb-5 no-print">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                            <div class="md:col-span-2">
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1">Buscar</label>
+                                <input id="i-q" type="text" placeholder="Artículo o categoría…" class="w-full border border-stone-300 rounded px-2.5 py-2 text-sm focus:outline-none focus:border-stone-900">
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="aplicarInv()" class="flex-1 bg-stone-900 text-white text-sm font-semibold rounded px-3 py-2 hover:bg-stone-700 transition">Aplicar</button>
+                                <button onclick="limpiarInv()" class="text-sm text-stone-500 border border-stone-300 rounded px-3 py-2 hover:bg-stone-50 transition" title="Limpiar"><i class="fa-solid fa-arrow-rotate-left"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-stone-200 border border-stone-200 rounded-lg overflow-hidden mb-5">
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Artículos</p><p id="ik-art" class="rep-num text-xl font-semibold text-stone-900">—</p></div>
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Unidades</p><p id="ik-uni" class="rep-num text-xl font-semibold text-stone-900">—</p></div>
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Valor a costo</p><p id="ik-costo" class="rep-num text-xl font-semibold text-stone-500">—</p></div>
+                        <div class="bg-white px-4 py-3"><p class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Valor a precio</p><p id="ik-precio" class="rep-num text-xl font-bold text-stone-900">—</p></div>
+                    </div>
+
+                    <div class="bg-white border border-stone-200 rounded-lg overflow-hidden">
+                        <div class="rep-scroll overflow-x-auto">
+                            <table class="rep-table w-full text-sm border-collapse min-w-[860px]">
+                                <thead><tr class="bg-stone-900 text-stone-100 text-left">
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider">Artículo</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider whitespace-nowrap">Categoría</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap w-32">Stock</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Costo unit.</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Precio unit.</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Valor costo</th>
+                                    <th class="px-3 py-2.5 font-semibold text-[11px] uppercase tracking-wider text-right whitespace-nowrap">Valor precio</th>
+                                </tr></thead>
+                                <tbody id="i-body" class="divide-y divide-stone-100"><tr><td colspan="7" class="px-3 py-10 text-center text-stone-400 animate-pulse">Cargando…</td></tr></tbody>
+                                <tfoot id="i-foot" class="hidden"><tr class="bg-stone-50 border-t-2 border-stone-900 font-semibold">
+                                    <td colspan="2" class="px-3 py-2.5 text-[11px] uppercase tracking-wider text-stone-500">Totales</td>
+                                    <td id="if-uni" class="px-3 py-2.5 text-right rep-num"></td>
+                                    <td colspan="2"></td>
+                                    <td id="if-costo" class="px-3 py-2.5 text-right rep-num text-stone-500"></td>
+                                    <td id="if-precio" class="px-3 py-2.5 text-right rep-num"></td>
+                                </tr></tfoot>
+                            </table>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-stone-400 mt-3 leading-relaxed">Artículos de catálogo que manejan inventario, ordenados por stock ascendente (el más bajo arriba). Valorización = stock × costo (o × precio). La barra muestra el nivel de stock relativo al artículo con más existencias.</p>
+                </section>
+
                 <?php endif; ?>
             </div>
         </main>
@@ -263,6 +367,8 @@ $canViewRentabilidad = can('informes.rentabilidad.view');
         const rentCargado = { done: false };
         const atrCargado = { done: false };
         const venCargado = { done: false };
+        const comCargado = { done: false };
+        const invCargado = { done: false };
 
         function margenTono(pct) {
             if (pct >= 40) return { text: 'text-emerald-700', bar: 'bg-emerald-500' };
@@ -294,14 +400,20 @@ $canViewRentabilidad = can('informes.rentabilidad.view');
             document.getElementById('panel-rentabilidad').classList.toggle('hidden', tab !== 'rentabilidad');
             document.getElementById('panel-atrasos').classList.toggle('hidden', tab !== 'atrasos');
             document.getElementById('panel-ventas').classList.toggle('hidden', tab !== 'ventas');
+            document.getElementById('panel-compras').classList.toggle('hidden', tab !== 'compras');
+            document.getElementById('panel-inventario').classList.toggle('hidden', tab !== 'inventario');
             const tabCls = activo => `pb-3 -mb-px border-b-2 font-semibold text-sm transition ${activo ? 'border-stone-900 text-stone-900' : 'border-transparent text-stone-400 hover:text-stone-700'}`;
             document.getElementById('tab-rentabilidad').className = tabCls(tab === 'rentabilidad');
             document.getElementById('tab-atrasos').className = tabCls(tab === 'atrasos');
             document.getElementById('tab-ventas').className = tabCls(tab === 'ventas');
-            const titulos = { rentabilidad: 'Rentabilidad por trabajo', atrasos: 'Trabajos atrasados', ventas: 'Ventas por cliente' };
+            document.getElementById('tab-compras').className = tabCls(tab === 'compras');
+            document.getElementById('tab-inventario').className = tabCls(tab === 'inventario');
+            const titulos = { rentabilidad: 'Rentabilidad por trabajo', atrasos: 'Trabajos atrasados', ventas: 'Ventas por cliente', compras: 'Compras por proveedor', inventario: 'Inventario' };
             document.getElementById('rep-titulo').innerText = titulos[tab];
             if (tab === 'atrasos' && !atrCargado.done) { atrCargado.done = true; cargarAtrasos(); }
             if (tab === 'ventas' && !venCargado.done) { venCargado.done = true; cargarVentas(); }
+            if (tab === 'compras' && !comCargado.done) { comCargado.done = true; cargarCompras(); }
+            if (tab === 'inventario' && !invCargado.done) { invCargado.done = true; cargarInventario(); }
         }
 
         /* ---------- RENTABILIDAD ---------- */
@@ -484,6 +596,116 @@ $canViewRentabilidad = can('informes.rentabilidad.view');
         }
         function limpiarVen() { ['v-desde','v-hasta','v-q'].forEach(id => document.getElementById(id).value = ''); filtroV = { desde:'',hasta:'',q:'' }; cargarVentas(); }
 
+        /* ---------- COMPRAS POR PROVEEDOR ---------- */
+        let filtroC = { q: '' };
+
+        async function cargarCompras() {
+            const body = document.getElementById('c-body');
+            body.innerHTML = `<tr><td colspan="8" class="px-3 py-10 text-center text-stone-400 animate-pulse">Cargando…</td></tr>`;
+            try {
+                const params = new URLSearchParams();
+                if (filtroC.q) params.set('q', filtroC.q);
+                const res = await fetch(`controllers/InformesController.php?op=compras_proveedor&${params.toString()}`);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+                renderCompras(data);
+            } catch (e) {
+                body.innerHTML = `<tr><td colspan="8" class="px-3 py-6 text-center text-red-600 text-sm">${escapeHTML(e.message || 'Error')}</td></tr>`;
+                document.getElementById('c-foot').classList.add('hidden');
+            }
+        }
+
+        function renderCompras(data) {
+            const k = data.kpis || {}, filas = data.filas || [];
+            document.getElementById('ck-prov').innerText = k.proveedores || 0;
+            document.getElementById('ck-cargado').innerText = fmt.format(k.cargado || 0);
+            document.getElementById('ck-pagado').innerText = fmt.format(k.pagado || 0);
+            document.getElementById('ck-saldo').innerText = fmt.format(k.saldo || 0);
+
+            if (tabActual === 'compras') {
+                document.getElementById('rep-subtitulo').innerText = `${k.proveedores || 0} proveedor(es) con movimiento  ·  saldo pendiente ${fmt.format(k.saldo || 0)}`;
+            }
+
+            const body = document.getElementById('c-body'), foot = document.getElementById('c-foot');
+            if (!filas.length) { body.innerHTML = `<tr><td colspan="8" class="px-3 py-10 text-center text-stone-400">Sin resultados.</td></tr>`; foot.classList.add('hidden'); return; }
+
+            body.innerHTML = filas.map((f, i) => {
+                const ancho = Math.max(2, Math.min(100, f.participacion));
+                const saldoCls = f.saldo > 0 ? 'text-red-700' : 'text-emerald-700';
+                return `<tr class="rep-row">
+                    <td class="px-3 py-2 text-stone-400 rep-num">${i + 1}</td>
+                    <td class="px-3 py-2 text-stone-800 font-medium">${escapeHTML(f.proveedor || '—')}</td>
+                    <td class="px-3 py-2 text-right rep-num text-stone-600">${f.tareas}</td>
+                    <td class="px-3 py-2 text-right relative overflow-hidden"><span class="margin-bar bg-stone-900" style="width:${ancho}%"></span><span class="relative rep-num text-stone-900">${fmt.format(f.fabricacion)}</span></td>
+                    <td class="px-3 py-2 text-right rep-num text-stone-500">${f.deuda_externa ? fmt.format(f.deuda_externa) : '—'}</td>
+                    <td class="px-3 py-2 text-right rep-num font-semibold text-stone-900">${fmt.format(f.cargado)}</td>
+                    <td class="px-3 py-2 text-right rep-num text-stone-500">${fmt.format(f.pagado)}</td>
+                    <td class="px-3 py-2 text-right rep-num font-semibold ${saldoCls}">${fmt.format(f.saldo)}</td>
+                </tr>`;
+            }).join('');
+            document.getElementById('cf-cargado').innerText = fmt.format(k.cargado || 0);
+            document.getElementById('cf-pagado').innerText = fmt.format(k.pagado || 0);
+            document.getElementById('cf-saldo').innerText = fmt.format(k.saldo || 0);
+            foot.classList.remove('hidden');
+        }
+
+        function aplicarCom() { filtroC = { q: r('c-q').trim() }; cargarCompras(); }
+        function limpiarCom() { document.getElementById('c-q').value = ''; filtroC = { q: '' }; cargarCompras(); }
+
+        /* ---------- INVENTARIO ---------- */
+        let filtroI = { q: '' };
+
+        async function cargarInventario() {
+            const body = document.getElementById('i-body');
+            body.innerHTML = `<tr><td colspan="7" class="px-3 py-10 text-center text-stone-400 animate-pulse">Cargando…</td></tr>`;
+            try {
+                const params = new URLSearchParams();
+                if (filtroI.q) params.set('q', filtroI.q);
+                const res = await fetch(`controllers/InformesController.php?op=inventario&${params.toString()}`);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error);
+                renderInventario(data);
+            } catch (e) {
+                body.innerHTML = `<tr><td colspan="7" class="px-3 py-6 text-center text-red-600 text-sm">${escapeHTML(e.message || 'Error')}</td></tr>`;
+                document.getElementById('i-foot').classList.add('hidden');
+            }
+        }
+
+        function renderInventario(data) {
+            const k = data.kpis || {}, filas = data.filas || [];
+            document.getElementById('ik-art').innerText = k.articulos || 0;
+            document.getElementById('ik-uni').innerText = k.unidades || 0;
+            document.getElementById('ik-costo').innerText = fmt.format(k.valor_costo || 0);
+            document.getElementById('ik-precio').innerText = fmt.format(k.valor_precio || 0);
+
+            if (tabActual === 'inventario') {
+                document.getElementById('rep-subtitulo').innerText = `${k.articulos || 0} artículo(s) con inventario  ·  ${k.unidades || 0} unidad(es)  ·  valorizado ${fmt.format(k.valor_precio || 0)}`;
+            }
+
+            const body = document.getElementById('i-body'), foot = document.getElementById('i-foot');
+            if (!filas.length) { body.innerHTML = `<tr><td colspan="7" class="px-3 py-10 text-center text-stone-400">Sin artículos con inventario.</td></tr>`; foot.classList.add('hidden'); return; }
+
+            body.innerHTML = filas.map(f => {
+                const ancho = Math.max(4, Math.min(100, f.stock_pct));
+                return `<tr class="rep-row">
+                    <td class="px-3 py-2 text-stone-800 font-medium">${escapeHTML(f.nombre || '—')}</td>
+                    <td class="px-3 py-2 whitespace-nowrap"><span class="inline-block text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">${escapeHTML(f.categoria)}</span></td>
+                    <td class="px-3 py-2 text-right relative overflow-hidden"><span class="margin-bar bg-stone-900" style="width:${ancho}%"></span><span class="relative rep-num font-semibold text-stone-900">${f.stock}</span></td>
+                    <td class="px-3 py-2 text-right rep-num text-stone-500">${fmt.format(f.costo)}</td>
+                    <td class="px-3 py-2 text-right rep-num text-stone-500">${fmt.format(f.precio)}</td>
+                    <td class="px-3 py-2 text-right rep-num text-stone-600">${fmt.format(f.valor_costo)}</td>
+                    <td class="px-3 py-2 text-right rep-num font-semibold text-stone-900">${fmt.format(f.valor_precio)}</td>
+                </tr>`;
+            }).join('');
+            document.getElementById('if-uni').innerText = k.unidades || 0;
+            document.getElementById('if-costo').innerText = fmt.format(k.valor_costo || 0);
+            document.getElementById('if-precio').innerText = fmt.format(k.valor_precio || 0);
+            foot.classList.remove('hidden');
+        }
+
+        function aplicarInv() { filtroI = { q: r('i-q').trim() }; cargarInventario(); }
+        function limpiarInv() { document.getElementById('i-q').value = ''; filtroI = { q: '' }; cargarInventario(); }
+
         const r = id => document.getElementById(id).value;
 
         document.addEventListener('DOMContentLoaded', async () => {
@@ -491,6 +713,8 @@ $canViewRentabilidad = can('informes.rentabilidad.view');
             document.getElementById('r-q').addEventListener('keydown', e => { if (e.key === 'Enter') aplicarRent(); });
             document.getElementById('a-q').addEventListener('keydown', e => { if (e.key === 'Enter') aplicarAtr(); });
             document.getElementById('v-q').addEventListener('keydown', e => { if (e.key === 'Enter') aplicarVen(); });
+            document.getElementById('c-q').addEventListener('keydown', e => { if (e.key === 'Enter') aplicarCom(); });
+            document.getElementById('i-q').addEventListener('keydown', e => { if (e.key === 'Enter') aplicarInv(); });
             await Promise.all([
                 poblarSelect('controllers/InformesController.php?op=clientes', document.getElementById('r-cliente'), 'id', 'nombre'),
                 poblarSelect('controllers/InformesController.php?op=categorias', document.getElementById('r-categoria'), 'valor', 'etiqueta'),
