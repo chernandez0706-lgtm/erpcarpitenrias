@@ -108,6 +108,15 @@ $showParam = can('clientes.view') || can('proveedores.view') || can('articulos.v
         </a>
         <?php endif; ?>
 
+        <!-- Informes -->
+        <?php if (can('informes.view')): ?>
+        <a href="index.php?action=informes"
+            class="flex items-center space-x-3 px-4 py-3 rounded-lg transition <?php echo $p == 'informes' ? 'bg-gray-900 text-white border-l-4 border-white' : 'text-gray-400 hover:bg-gray-900 hover:text-white'; ?>">
+            <i class="fa-solid fa-chart-pie w-5"></i>
+            <span class="font-medium hide-on-collapse">Informes</span>
+        </a>
+        <?php endif; ?>
+
         <!-- PARAMETRIZACIÓN -->
         <?php if ($showParam): ?>
         <div class="pt-4 pb-2">

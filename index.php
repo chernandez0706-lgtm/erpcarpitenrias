@@ -100,7 +100,13 @@ switch ($action) {
         require_permission('finanzas.view', 'page');
         require_once 'views/finanzas.php';
         break;
-    
+
+    case 'informes':
+        if (!isset($_SESSION['usuario_id'])) { header('Location: index.php'); exit; }
+        require_permission('informes.view', 'page');
+        require_once 'views/informes.php';
+        break;
+
     default:
         require_once 'views/login.php';
         break;
