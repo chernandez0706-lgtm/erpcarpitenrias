@@ -142,6 +142,14 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                                     <button type="button" data-estado="TERMINADO" class="filtro-chip px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Terminado</button>
                                 </div>
                             </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Saldo del cliente</label>
+                                <div class="flex flex-wrap gap-2" id="filtro-cxc-saldo-group">
+                                    <button type="button" data-saldo="" class="filtro-chip-saldo px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Todos</button>
+                                    <button type="button" data-saldo="con_saldo" class="filtro-chip-saldo px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Con saldo pendiente</button>
+                                    <button type="button" data-saldo="sin_saldo" class="filtro-chip-saldo px-3 py-1.5 text-sm rounded-full border border-gray-300 hover:border-black transition">Sin saldo</button>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- CONTENIDO PARA CXP -->
@@ -444,7 +452,7 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             }
         }
 
-        let filtroCxc = { q: '', estado: '' };
+        let filtroCxc = { q: '', estado: '', saldo: '' };
         let filtroCxp = { q: '', estado: '' };
 
         async function cargarCXC() {
@@ -452,6 +460,7 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                 const params = new URLSearchParams();
                 if (filtroCxc.q) params.set('q', filtroCxc.q);
                 if (filtroCxc.estado) params.set('estado', filtroCxc.estado);
+                if (filtroCxc.saldo) params.set('saldo', filtroCxc.saldo);
                 const res = await fetch(`controllers/FinanzasController.php?op=listar_cxc&${params.toString()}`);
                 cxcData = await res.json();
                 renderCXC();
@@ -967,6 +976,16 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             });
         }
 
+        function marcarChipSaldoActivo(grupoId, saldo) {
+            document.querySelectorAll(`#${grupoId} .filtro-chip-saldo`).forEach(chip => {
+                const activo = chip.dataset.saldo === saldo;
+                chip.classList.toggle('bg-black', activo);
+                chip.classList.toggle('text-white', activo);
+                chip.classList.toggle('border-black', activo);
+                chip.classList.toggle('border-gray-300', !activo);
+            });
+        }
+
         function abrirFiltros() {
             const tipo = contenidoFiltrosActivo();
             document.getElementById('filtros-cxc-content').classList.toggle('hidden', tipo !== 'cxc');
@@ -975,6 +994,7 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             if (tipo === 'cxc') {
                 document.getElementById('filtro-cxc-q').value = filtroCxc.q;
                 marcarChipActivo('filtro-cxc-estado-group', filtroCxc.estado);
+                marcarChipSaldoActivo('filtro-cxc-saldo-group', filtroCxc.saldo);
             } else {
                 document.getElementById('filtro-cxp-q').value = filtroCxp.q;
                 marcarChipActivo('filtro-cxp-estado-group', filtroCxp.estado);
@@ -998,7 +1018,7 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
         function limpiarFiltros() {
             const tipo = contenidoFiltrosActivo();
             if (tipo === 'cxc') {
-                filtroCxc = { q: '', estado: '' };
+                filtroCxc = { q: '', estado: '', saldo: '' };
             } else {
                 filtroCxp = { q: '', estado: '' };
             }
@@ -1009,9 +1029,11 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             const tipo = contenidoFiltrosActivo();
             if (tipo === 'cxc') {
                 const chipActivo = document.querySelector('#filtro-cxc-estado-group .filtro-chip.bg-black');
+                const chipSaldo = document.querySelector('#filtro-cxc-saldo-group .filtro-chip-saldo.bg-black');
                 filtroCxc = {
                     q: document.getElementById('filtro-cxc-q').value.trim(),
-                    estado: chipActivo ? chipActivo.dataset.estado : ''
+                    estado: chipActivo ? chipActivo.dataset.estado : '',
+                    saldo: chipSaldo ? chipSaldo.dataset.saldo : ''
                 };
                 cargarCXC();
             } else {
@@ -1033,11 +1055,16 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
             return { con_deuda: 'Con deuda', saldado: 'Saldado', a_favor: 'A favor' }[estado] || estado;
         }
 
+        function etiquetaSaldoFiltro(saldo) {
+            return { con_saldo: 'Con saldo pendiente', sin_saldo: 'Sin saldo' }[saldo] || saldo;
+        }
+
         function actualizarIndicadoresFiltro() {
             const filtro = tabActual === 'cxp' ? filtroCxp : filtroCxc;
             const activos = [];
             if (filtro.q) activos.push({ label: `"${filtro.q}"`, limpiar: 'q' });
             if (filtro.estado) activos.push({ label: etiquetaEstadoFiltro(tabActual, filtro.estado), limpiar: 'estado' });
+            if (tabActual === 'cxc' && filtro.saldo) activos.push({ label: etiquetaSaldoFiltro(filtro.saldo), limpiar: 'saldo' });
 
             const badge = document.getElementById('filtros-badge');
             badge.classList.toggle('hidden', activos.length === 0);
@@ -1075,6 +1102,12 @@ $canRegisterProviderPayments = can('finanzas.payments.register_provider');
                 chip.addEventListener('click', () => {
                     const grupo = chip.closest('[id^="filtro-"]');
                     if (grupo) marcarChipActivo(grupo.id, chip.dataset.estado);
+                });
+            });
+            document.querySelectorAll('.filtro-chip-saldo').forEach(chip => {
+                chip.addEventListener('click', () => {
+                    const grupo = chip.closest('[id^="filtro-"]');
+                    if (grupo) marcarChipSaldoActivo(grupo.id, chip.dataset.saldo);
                 });
             });
         });

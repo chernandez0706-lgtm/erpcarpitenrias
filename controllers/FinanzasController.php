@@ -148,6 +148,7 @@ if ($action == 'listar_cxc') {
     try {
         $q = isset($_GET['q']) ? strtolower(trim($_GET['q'])) : null;
         $estado = !empty($_GET['estado']) ? $_GET['estado'] : null;
+        $saldo = !empty($_GET['saldo']) ? $_GET['saldo'] : null;
 
         $sql = "
             SELECT
@@ -168,11 +169,16 @@ if ($action == 'listar_cxc') {
             WHERE
                 (? IS NULL OR LOWER(COALESCE(c.nombre_empresa, c.nombre_completo)) LIKE CONCAT('%', ?, '%'))
                 AND (? IS NULL OR p.estado_global = ?)
+                AND (
+                    ? IS NULL
+                    OR (? = 'con_saldo' AND (p.valor_total_venta - COALESCE(a.total_abonado, 0)) > 0)
+                    OR (? = 'sin_saldo' AND (p.valor_total_venta - COALESCE(a.total_abonado, 0)) <= 0)
+                )
             ORDER BY saldo_pendiente DESC, p.id DESC
         ";
 
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$q, $q, $estado, $estado]);
+        $stmt->execute([$q, $q, $estado, $estado, $saldo, $saldo, $saldo]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($rows as &$r) {
